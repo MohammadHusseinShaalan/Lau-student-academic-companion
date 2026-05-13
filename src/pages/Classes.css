@@ -1,5 +1,5 @@
 /* ========================
-   Classes Page Styling
+   Classes Page — Base
 ======================== */
 
 .classes-page {
@@ -8,79 +8,409 @@
   background: #f5f7fb;
 }
 
-.classes-header {
-  max-width: 1400px;
-  margin: 0 auto 32px;
+/* ========================
+   Selector View
+======================== */
+
+.selector-bg {
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.classes-header h1 {
-  margin: 0 0 8px;
-  font-size: 28px;
+.selector-card {
+  background: white;
+  border-radius: 14px;
+  padding: 40px 44px;
+  width: 100%;
+  max-width: 480px;
+  box-shadow: 0 4px 32px rgba(0, 0, 0, 0.08);
+}
+
+.selector-card h2 {
+  margin: 0 0 28px;
+  font-size: 24px;
+  font-weight: 700;
+  color: #172033;
+  text-align: center;
+}
+
+.selector-error {
+  color: #e11d48;
+  font-size: 13px;
+  margin: 0 0 16px;
+  text-align: center;
+}
+
+/* Campus tabs */
+.campus-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+
+.campus-tab {
+  flex: 1;
+  padding: 8px 12px;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 8px;
+  background: white;
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.campus-tab:hover {
+  border-color: #0ea5e9;
+  color: #0ea5e9;
+}
+
+.campus-tab.active {
+  background: #0ea5e9;
+  border-color: #0ea5e9;
+  color: white;
+}
+
+.field-group {
+  margin-bottom: 20px;
+  position: relative;
+}
+
+.field-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+  margin-bottom: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.field-select {
+  width: 100%;
+  padding: 11px 14px;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 8px;
+  font-size: 14px;
+  color: #172033;
+  background: white;
+  outline: none;
+  cursor: pointer;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  padding-right: 36px;
+  transition: border-color 0.15s;
+}
+
+.field-select:focus {
+  border-color: #0ea5e9;
+}
+
+.field-select:disabled {
+  background-color: #f8fafc;
+  color: #94a3b8;
+  cursor: not-allowed;
+}
+
+/* Custom room dropdown */
+
+.custom-select {
+  position: relative;
+}
+
+.custom-select.cs-disabled .cs-btn {
+  background: #f8fafc;
+  color: #94a3b8;
+  cursor: not-allowed;
+  border-color: #e2e8f0;
+}
+
+.cs-btn {
+  width: 100%;
+  padding: 11px 14px;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 8px;
+  font-size: 14px;
+  color: #172033;
+  background: white;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  text-align: left;
+  transition: border-color 0.15s;
+}
+
+.cs-btn:not(:disabled):hover {
+  border-color: #0ea5e9;
+}
+
+.cs-chevron {
+  color: #94a3b8;
+  transition: transform 0.2s;
+  flex-shrink: 0;
+}
+
+.cs-chevron.open {
+  transform: rotate(180deg);
+}
+
+.cs-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  background: white;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
+  max-height: 260px;
+  overflow-y: auto;
+  z-index: 100;
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+}
+
+.cs-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  cursor: pointer;
+  transition: background 0.1s;
+}
+
+.cs-option:hover {
+  background: #f8fafc;
+}
+
+.cs-option.cs-active {
+  background: #eff6ff;
+}
+
+.cs-room-num {
+  font-size: 14px;
+  font-weight: 600;
+  color: #172033;
+  flex-shrink: 0;
+}
+
+.cs-avail {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.avail-free   { color: #16a34a; }
+.avail-soon   { color: #16a34a; }
+.avail-occupied { color: #dc2626; }
+
+/* Select button */
+
+.select-btn {
+  width: 100%;
+  padding: 12px;
+  background: #0ea5e9;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  margin-top: 8px;
+  transition: background 0.15s, opacity 0.15s;
+}
+
+.select-btn:hover:not(:disabled) {
+  background: #0284c7;
+}
+
+.select-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ========================
+   Timetable View
+======================== */
+
+.timetable-header {
+  max-width: 1100px;
+  margin: 0 auto 24px;
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.timetable-header h1 {
+  margin: 0 0 4px;
+  font-size: 22px;
   font-weight: 700;
   color: #172033;
 }
 
-.classes-header p {
+.timetable-header p {
   margin: 0;
+  font-size: 13px;
   color: #64748b;
-  font-size: 14px;
 }
 
-.classes-container {
-  max-width: 1400px;
+.back-btn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 14px;
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #475569;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.15s, color 0.15s;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.back-btn:hover {
+  border-color: #94a3b8;
+  color: #172033;
+}
+
+.timetable-scroll {
+  max-width: 1100px;
   margin: 0 auto;
-}
-
-/* Filters Section */
-.classes-filters {
-  margin-bottom: 24px;
-  padding: 16px;
+  overflow-x: auto;
   background: white;
   border: 1px solid rgba(148, 163, 184, 0.2);
-  border-radius: 8px;
+  border-radius: 10px;
 }
 
-/* Classes List */
-.classes-list {
-  display: grid;
-  gap: 16px;
+.timetable {
+  display: flex;
+  min-width: 680px;
 }
 
-.status {
-  padding: 24px;
+/* Time labels column */
+.time-col {
+  width: 72px;
+  flex-shrink: 0;
+  border-right: 1px solid #f1f5f9;
+}
+
+/* Day columns */
+.day-col {
+  flex: 1;
+  border-right: 1px solid #f1f5f9;
+}
+
+.day-col:last-child {
+  border-right: none;
+}
+
+.col-header {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #64748b;
+  letter-spacing: 0.06em;
+  border-bottom: 1px solid #f1f5f9;
+  background: #f8fafc;
+}
+
+.time-col .col-header {
+  background: #f8fafc;
+}
+
+.col-body {
+  position: relative;
+}
+
+.hour-label {
+  position: absolute;
+  left: 0;
+  right: 0;
+  padding: 0 8px;
+  font-size: 11px;
+  color: #94a3b8;
+  transform: translateY(-50%);
+  white-space: nowrap;
+  text-align: right;
+  pointer-events: none;
+}
+
+.hour-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: #f1f5f9;
+  pointer-events: none;
+}
+
+/* Course block */
+.course-block {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  border-left: 3px solid;
+  border-radius: 6px;
+  padding: 4px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow: hidden;
+  cursor: default;
+}
+
+.block-code {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.block-time {
+  font-size: 10px;
+  opacity: 0.8;
+  line-height: 1.2;
+}
+
+.empty-note {
+  max-width: 1100px;
+  margin: 20px auto 0;
   text-align: center;
   color: #64748b;
+  font-size: 14px;
   background: white;
   border: 1px solid rgba(148, 163, 184, 0.2);
-  border-radius: 8px;
-  margin: 0;
+  border-radius: 10px;
+  padding: 32px;
 }
 
-.status.error {
-  color: #e11d48;
-  background: #ffe4e6;
-  border-color: #fecdd3;
-}
+/* ========================
+   Responsive
+======================== */
 
-/* TODO: Add styles for class cards here */
-/* Example class card structure:
-.class-card {
-  padding: 16px;
-  background: white;
-  border: 1px solid rgba(148, 163, 184, 0.2);
-  border-radius: 8px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-*/
-
-@media (max-width: 768px) {
+@media (max-width: 600px) {
   .classes-page {
     padding: 16px;
   }
 
-  .classes-header h1 {
-    font-size: 22px;
+  .selector-card {
+    padding: 28px 20px;
+  }
+
+  .timetable-header {
+    flex-direction: column;
+    gap: 10px;
   }
 }

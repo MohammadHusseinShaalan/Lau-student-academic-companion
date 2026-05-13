@@ -30,6 +30,8 @@ import NavBar from "./components/NavBar";
 import Classes from "./pages/Classes";
 import Courses from "./pages/Courses";
 import Profile from "./pages/Profile";
+import FreeRooms from "./pages/FreeRooms";
+import GPA from "./pages/GPA";
 
 /* =========================
    Constants And Utilities
@@ -1661,11 +1663,35 @@ function Dashboard({
   if (dashboardView === "courses") {
     return (
       <main className="app-shell">
-        <NavBar 
-          currentPage={dashboardView} 
+        <NavBar
+          currentPage={dashboardView}
           onNavigate={onSetDashboardView}
         />
         <Courses />
+      </main>
+    );
+  }
+
+  if (dashboardView === "freerooms") {
+    return (
+      <main className="app-shell">
+        <NavBar
+          currentPage={dashboardView}
+          onNavigate={onSetDashboardView}
+        />
+        <FreeRooms />
+      </main>
+    );
+  }
+
+  if (dashboardView === "gpa") {
+    return (
+      <main className="app-shell">
+        <NavBar
+          currentPage={dashboardView}
+          onNavigate={onSetDashboardView}
+        />
+        <GPA />
       </main>
     );
   }
