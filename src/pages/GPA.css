@@ -1,0 +1,348 @@
+.gpa-page {
+  min-height: calc(100vh - 80px);
+  padding: 32px 24px;
+  background: #f5f7fb;
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+.gpa-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 28px;
+}
+
+.gpa-icon { color: #0ea5e9; }
+
+.gpa-header h1 {
+  margin: 0 0 2px;
+  font-size: 24px;
+  font-weight: 700;
+  color: #172033;
+}
+
+.gpa-header p {
+  margin: 0;
+  font-size: 13px;
+  color: #64748b;
+}
+
+/* Layout */
+.gpa-layout {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+}
+
+.gpa-main { flex: 1; min-width: 0; }
+
+.gpa-sidebar {
+  width: 260px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Cards */
+.gpa-card {
+  background: white;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  padding: 20px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+}
+
+/* Table head */
+.gpa-table-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 0 10px;
+  border-bottom: 1px solid #f1f5f9;
+  margin-bottom: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #94a3b8;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* Row */
+.gpa-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid #f8fafc;
+}
+
+/* Column widths */
+.col-course  { flex: 1; min-width: 0; }
+.col-credits { width: 64px; flex-shrink: 0; }
+.col-grade   { width: 72px; flex-shrink: 0; }
+.col-points  { width: 52px; flex-shrink: 0; text-align: right; }
+.col-del     { width: 28px; flex-shrink: 0; }
+
+/* Inputs */
+.gpa-input {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 7px;
+  font-size: 13px;
+  color: #172033;
+  background: white;
+  outline: none;
+  box-sizing: border-box;
+  transition: border-color 0.15s;
+}
+
+.gpa-input:focus { border-color: #0ea5e9; }
+
+.gpa-input-sm { text-align: center; padding: 8px 4px; }
+
+.gpa-select {
+  width: 100%;
+  padding: 8px 6px;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 7px;
+  font-size: 13px;
+  color: #172033;
+  background: white;
+  outline: none;
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+
+.gpa-select:focus { border-color: #0ea5e9; }
+
+.gpa-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 6px;
+}
+
+/* Course title below input */
+.gpa-search-wrap { position: relative; }
+
+.gpa-course-title {
+  display: block;
+  font-size: 11px;
+  color: #64748b;
+  margin-top: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Suggestions dropdown */
+.gpa-suggestions {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+  right: 0;
+  background: white;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.1);
+  z-index: 200;
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.gpa-suggest-loading {
+  padding: 10px 14px;
+  font-size: 13px;
+  color: #94a3b8;
+}
+
+.gpa-suggest-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  cursor: pointer;
+  transition: background 0.1s;
+}
+
+.gpa-suggest-item:hover { background: #f8fafc; }
+
+.suggest-code {
+  font-size: 13px;
+  font-weight: 700;
+  color: #172033;
+  flex-shrink: 0;
+}
+
+.suggest-title {
+  font-size: 12px;
+  color: #64748b;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.suggest-credits {
+  font-size: 12px;
+  font-weight: 600;
+  color: #0ea5e9;
+  flex-shrink: 0;
+}
+
+/* Quality points cell */
+.gpa-points {
+  font-size: 13px;
+  font-weight: 600;
+  color: #475569;
+  padding-top: 9px;
+}
+
+/* Delete button */
+.gpa-del-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: #cbd5e1;
+  padding: 6px 4px;
+  border-radius: 6px;
+  transition: color 0.15s, background 0.15s;
+  display: flex;
+  align-items: center;
+}
+
+.gpa-del-btn:hover { color: #e11d48; background: #fff1f2; }
+
+/* Add row button */
+.gpa-add-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 8px 14px;
+  background: none;
+  border: 1.5px dashed #cbd5e1;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #64748b;
+  cursor: pointer;
+  width: 100%;
+  justify-content: center;
+  transition: border-color 0.15s, color 0.15s;
+}
+
+.gpa-add-btn:hover { border-color: #0ea5e9; color: #0ea5e9; }
+
+/* Result card */
+.gpa-result-card {
+  background: white;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  padding: 20px;
+  text-align: center;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+}
+
+.gpa-result-label {
+  margin: 0 0 4px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+}
+
+.gpa-result-value {
+  margin: 0 0 4px;
+  font-size: 48px;
+  font-weight: 800;
+  line-height: 1;
+  transition: color 0.3s;
+}
+
+.gpa-result-sub {
+  margin: 0;
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+/* CGPA card */
+.gpa-cgpa-card h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #172033;
+}
+
+.gpa-cgpa-hint {
+  margin: 0 0 14px;
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.gpa-cgpa-result {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid #f1f5f9;
+  font-size: 13px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.gpa-cgpa-value {
+  font-size: 28px;
+  font-weight: 800;
+  transition: color 0.3s;
+}
+
+/* Grade scale card */
+.gpa-scale-card {
+  background: white;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  padding: 16px 20px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+}
+
+.gpa-scale-card h3 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #172033;
+}
+
+.gpa-scale-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px 12px;
+}
+
+.gpa-scale-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  padding: 2px 0;
+}
+
+.scale-grade { font-weight: 600; color: #334155; }
+.scale-points { color: #64748b; }
+
+/* Responsive */
+@media (max-width: 720px) {
+  .gpa-layout { flex-direction: column; }
+  .gpa-sidebar { width: 100%; }
+  .gpa-page { padding: 16px; }
+}
