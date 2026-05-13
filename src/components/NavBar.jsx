@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { BookOpen, Building2, CalendarDays, User, ChevronDown, LogOut, Settings, Info } from "lucide-react";
+import { BookOpen, Building2, CalendarDays, User, ChevronDown, LogOut, Settings, Info, Search, GraduationCap } from "lucide-react";
 import "./NavBar.css";
 
 /**
@@ -59,6 +59,22 @@ export default function NavBar({ onNavigate, currentPage }) {
           >
             <BookOpen size={18} />
             <span>Courses</span>
+          </button>
+
+          <button
+            className={`nav-link ${currentPage === "freerooms" ? "active" : ""}`}
+            onClick={(e) => handleNavClick(e, "freerooms")}
+          >
+            <Search size={18} />
+            <span>Free Rooms</span>
+          </button>
+
+          <button
+            className={`nav-link ${currentPage === "gpa" ? "active" : ""}`}
+            onClick={(e) => handleNavClick(e, "gpa")}
+          >
+            <GraduationCap size={18} />
+            <span>GPA</span>
           </button>
         </div>
 

@@ -1,0 +1,182 @@
+.fr-page {
+  min-height: calc(100vh - 80px);
+  padding: 32px 24px;
+  background: #f5f7fb;
+  max-width: 1000px;
+  margin: 0 auto;
+}
+
+.fr-header {
+  margin-bottom: 24px;
+}
+
+.fr-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.fr-title-row h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  color: #172033;
+}
+
+.fr-icon {
+  color: #0ea5e9;
+}
+
+.fr-subtitle {
+  margin: 0;
+  font-size: 14px;
+  color: #64748b;
+}
+
+.fr-updated {
+  color: #94a3b8;
+}
+
+.fr-campus-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.fr-tab {
+  padding: 8px 16px;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 8px;
+  background: white;
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.fr-tab:hover {
+  border-color: #0ea5e9;
+  color: #0ea5e9;
+}
+
+.fr-tab.active {
+  background: #0ea5e9;
+  border-color: #0ea5e9;
+  color: white;
+}
+
+.fr-refresh {
+  margin-left: auto;
+  padding: 8px 16px;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 8px;
+  background: white;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.fr-refresh:hover:not(:disabled) {
+  border-color: #0ea5e9;
+  color: #0ea5e9;
+}
+
+.fr-refresh:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.fr-error {
+  color: #e11d48;
+  font-size: 13px;
+  margin-bottom: 16px;
+}
+
+.fr-empty {
+  text-align: center;
+  padding: 48px 24px;
+  background: white;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  color: #64748b;
+  font-size: 15px;
+}
+
+.fr-count {
+  margin: 0 0 16px;
+  font-size: 13px;
+  color: #64748b;
+}
+
+.fr-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.fr-card {
+  background: white;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  padding: 16px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.fr-card-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.fr-building-icon {
+  color: #0ea5e9;
+  flex-shrink: 0;
+}
+
+.fr-building-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: #172033;
+  flex: 1;
+}
+
+.fr-room-count {
+  font-size: 11px;
+  font-weight: 600;
+  color: #0ea5e9;
+  background: #e0f2fe;
+  padding: 2px 8px;
+  border-radius: 99px;
+}
+
+.fr-rooms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fr-room-badge {
+  font-size: 13px;
+  font-weight: 600;
+  color: #065f46;
+  background: #d1fae5;
+  border-radius: 6px;
+  padding: 4px 10px;
+}
+
+@media (max-width: 600px) {
+  .fr-page {
+    padding: 16px;
+  }
+
+  .fr-grid {
+    grid-template-columns: 1fr;
+  }
+}
