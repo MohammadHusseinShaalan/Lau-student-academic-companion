@@ -1,0 +1,86 @@
+/* ========================
+   Classes Page Styling
+======================== */
+
+.classes-page {
+  min-height: calc(100vh - 80px);
+  padding: 32px 24px;
+  background: #f5f7fb;
+}
+
+.classes-header {
+  max-width: 1400px;
+  margin: 0 auto 32px;
+}
+
+.classes-header h1 {
+  margin: 0 0 8px;
+  font-size: 28px;
+  font-weight: 700;
+  color: #172033;
+}
+
+.classes-header p {
+  margin: 0;
+  color: #64748b;
+  font-size: 14px;
+}
+
+.classes-container {
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+/* Filters Section */
+.classes-filters {
+  margin-bottom: 24px;
+  padding: 16px;
+  background: white;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 8px;
+}
+
+/* Classes List */
+.classes-list {
+  display: grid;
+  gap: 16px;
+}
+
+.status {
+  padding: 24px;
+  text-align: center;
+  color: #64748b;
+  background: white;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 8px;
+  margin: 0;
+}
+
+.status.error {
+  color: #e11d48;
+  background: #ffe4e6;
+  border-color: #fecdd3;
+}
+
+/* TODO: Add styles for class cards here */
+/* Example class card structure:
+.class-card {
+  padding: 16px;
+  background: white;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+*/
+
+@media (max-width: 768px) {
+  .classes-page {
+    padding: 16px;
+  }
+
+  .classes-header h1 {
+    font-size: 22px;
+  }
+}
