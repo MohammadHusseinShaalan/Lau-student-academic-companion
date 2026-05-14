@@ -53,7 +53,7 @@ def chat(request: ChatRequest) -> ChatResponse:
     agent = _get_session_agent(request.session_id)
     if request.reset_memory:
         agent.reset_memory()
-    result = agent.search_courses(request.message)
+    result = agent.run(request.message)
     return ChatResponse(response=result["response"], data=result.get("data"))
 
 

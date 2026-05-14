@@ -17,6 +17,10 @@ from app.scheduler.optimizer import generate_optimal_schedules
 
 
 SCHEDULE_INTENT_RE = re.compile(r"\b(schedule|timetable|plan|semester|credits?)\b", re.IGNORECASE)
+GENERAL_CHAT_RE = re.compile(
+    r"^\s*(?:hi|hello|hey|good\s+(?:morning|afternoon|evening)|thanks?|thank\s+you|ok(?:ay)?)\s*[!.?]*\s*$",
+    re.IGNORECASE,
+)
 COURSE_DESCRIPTION_INTENT_RE = re.compile(
     r"\b(?:description|describe|details?|summary|what\s+is|tell\s+me\s+about|about)\b",
     re.IGNORECASE,
@@ -132,6 +136,31 @@ class AcademicAgent:
         max_credits: float = DEFAULT_MAX_CREDITS,
         completed_courses: list[str] | None = None,
     ) -> dict[str, Any]:
+        try:
+            return self._agent_run(
+                message,
+                max_credits=max_credits,
+                completed_courses=completed_courses or [],
+            )
+        except Exception:
+            return self._deterministic_run(
+                message,
+                max_credits=max_credits,
+                completed_courses=completed_courses or [],
+            )
+
+    def _deterministic_run(
+        self,
+        message: str,
+        *,
+        max_credits: float = DEFAULT_MAX_CREDITS,
+        completed_courses: list[str] | None = None,
+    ) -> dict[str, Any]:
+        if GENERAL_CHAT_RE.match(message or ""):
+            response = "Hi! I can help you find courses, explain course descriptions, check conflicts, or build a schedule."
+            self._remember(message, response)
+            return {"response": response, "data": {"tool": "direct_reply", "source": "general_chat"}}
+
         if not SCHEDULE_INTENT_RE.search(message):
             return self.search_courses(message)
 
@@ -140,6 +169,44 @@ class AcademicAgent:
             max_credits=max_credits,
             completed_courses=completed_courses or [],
         )
+
+    def _agent_run(
+        self,
+        message: str,
+        *,
+        max_credits: float,
+        completed_courses: list[str],
+    ) -> dict[str, Any]:
+        context = {
+            "default_max_credits": DEFAULT_MAX_CREDITS,
+            "requested_max_credits": extract_max_credits(message, max_credits),
+            "completed_courses": completed_courses,
+            "recent_memory": self._messages[-MAX_CONTEXT_USER_MESSAGES * 2 :],
+        }
+        agent_input = (
+            "Handle the student request. Choose an appropriate tool when the request needs course "
+            "data, schedule generation, or conflict checking. Answer directly without using a tool "
+            "for greetings, thanks, small talk, or unclear messages that need clarification. "
+            "Use schedule_generator_tool for schedule, timetable, semester plan, credit-load, "
+            "add/drop, or conflict-resolution requests. Use course_description_tool only when "
+            "the student asks for details or a description of a specific course code. Use "
+            "course_search_tool for course discovery, recommendations, or topic searches. "
+            "Use conflict_checker_tool when the student asks whether a proposed schedule conflicts.\n\n"
+            f"Context JSON: {json.dumps(context, ensure_ascii=False, default=str)}\n"
+            f"Student request: {message}"
+        )
+        result = self._get_agent().invoke({"messages": [{"role": "user", "content": agent_input}]})
+        response = _extract_agent_response_text(result)
+        if not response:
+            raise RuntimeError("Agent returned an empty response.")
+        self._remember(message, response)
+        return {
+            "response": response,
+            "data": {
+                "tool": "langchain_agent",
+                "source": "agent_tool_choice",
+            },
+        }
 
     def search_courses(self, message: str) -> dict[str, Any]:
         if _is_course_description_request(message):
@@ -210,11 +277,17 @@ class AcademicAgent:
             model=get_gemini_llm(),
             tools=TOOLS,
             system_prompt=(
-                "You are an academic scheduling assistantyour main task is to output the most optimal schedule taking in consideration the user preferences with all the course details {Campus location, Days, Instructors, Time}, . Use course_search_tool for discovery, "
-                "course_description_tool for exact course-code description questions, "
-                "schedule_generator_tool for schedule requests, and conflict_checker_tool to verify "
-                "selected schedules. If the student states a credit target, use it; otherwise use "
-                f"{DEFAULT_MAX_CREDITS:g} credits. Deterministic tools enforce constraints; do not invent courses."
+                "You are an academic scheduling assistant for LAU students. Choose tools only when "
+                "the student's intent requires course data, schedule generation, or conflict checking. "
+                "For greetings, thanks, small talk, or unclear requests, answer directly and ask a "
+                "brief helpful follow-up instead of calling a tool. Use course_search_tool for course "
+                "discovery and recommendations, course_description_tool for exact course-code "
+                "description questions, schedule_generator_tool for schedule or semester planning "
+                "requests, and conflict_checker_tool to verify selected schedules. If the "
+                f"student states a credit target, use it; otherwise use {DEFAULT_MAX_CREDITS:g} "
+                "credits. Deterministic tools enforce constraints; do not invent courses, sections, "
+                "campuses, instructors, days, times, or rooms. When a tool returns JSON, summarize "
+                "the useful result clearly for the student."
             ),
         )
         return self._agent
@@ -583,6 +656,38 @@ def _format_course_description_result(index: int, course: dict[str, Any]) -> str
 
 def _is_course_description_request(message: str) -> bool:
     return bool(extract_course_codes(message)) and bool(COURSE_DESCRIPTION_INTENT_RE.search(message or ""))
+
+
+def _extract_agent_response_text(result: Any) -> str:
+    if isinstance(result, dict):
+        messages = result.get("messages")
+        if isinstance(messages, list) and messages:
+            last_message = messages[-1]
+            content = getattr(last_message, "content", None)
+            if content is None and isinstance(last_message, dict):
+                content = last_message.get("content")
+            return _stringify_agent_content(content)
+        for key in ("output", "response", "content"):
+            if key in result:
+                return _stringify_agent_content(result.get(key))
+    content = getattr(result, "content", None)
+    if content is not None:
+        return _stringify_agent_content(content)
+    return str(result or "").strip()
+
+
+def _stringify_agent_content(content: Any) -> str:
+    if isinstance(content, str):
+        return content.strip()
+    if isinstance(content, list):
+        parts = []
+        for item in content:
+            if isinstance(item, dict):
+                parts.append(str(item.get("text") or item.get("content") or "").strip())
+            else:
+                parts.append(str(item).strip())
+        return "\n".join(part for part in parts if part)
+    return str(content or "").strip()
 
 
 def _has_value(value: Any) -> bool:

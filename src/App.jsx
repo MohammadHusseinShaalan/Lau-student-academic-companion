@@ -161,6 +161,11 @@ function shouldUseCourseSearchTool(message) {
   return COURSE_DISCOVERY_RE.test(text) && !SCHEDULE_TOOL_RE.test(text);
 }
 
+function shouldGenerateSchedule(message) {
+  const text = String(message || "").trim();
+  return SCHEDULE_TOOL_RE.test(text);
+}
+
 function parseTimeParts(time) {
   const rawTime = String(time || "").trim();
   const match = rawTime.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?$/i);
@@ -2505,7 +2510,7 @@ function AIChatPage({
   }, [aiMessages]);
 
   async function buildAssistantResponse(userText) {
-    if (shouldUseCourseSearchTool(userText)) {
+    if (!shouldGenerateSchedule(userText) || shouldUseCourseSearchTool(userText)) {
       const result = await postLlmRequest("/chat", {
         message: userText,
         session_id: currentUser?.id ? `user-${currentUser.id}` : "default"
