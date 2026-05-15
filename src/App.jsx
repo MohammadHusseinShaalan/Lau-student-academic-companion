@@ -1708,7 +1708,11 @@ function Dashboard({
           currentPage={dashboardView} 
           onNavigate={onSetDashboardView}
         />
-        <Profile />
+        <Profile
+          currentUser={currentUser}
+          selectedCourses={selectedCourses}
+          onLogout={onLogout}
+        />
       </main>
     );
   }
