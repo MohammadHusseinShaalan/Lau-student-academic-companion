@@ -528,11 +528,7 @@ export async function getCourseCatalog({ search = "", campus = "", limit = 100 }
   const values = [];
   const trimmedSearch = String(search || "").trim();
   const databaseCampus = campusToDatabaseValue(campus);
-  const resultLimit = Math.min(Math.max(Number(limit) || 100, 1), 200);
-
-  if (!trimmedSearch) {
-    return [];
-  }
+  const resultLimit = Math.min(Math.max(Number(limit) || 100, 1), 300);
 
   if (trimmedSearch) {
     values.push(`%${trimmedSearch}%`);
@@ -541,9 +537,10 @@ export async function getCourseCatalog({ search = "", campus = "", limit = 100 }
     const compactSearchParam = `$${values.length}`;
 
     filters.push(`(
-      cs.course_code ILIKE ${searchParam}
-      OR REPLACE(LOWER(cs.course_code), ' ', '') LIKE ${compactSearchParam}
+      c.course_code ILIKE ${searchParam}
+      OR REPLACE(LOWER(c.course_code), ' ', '') LIKE ${compactSearchParam}
       OR c.title ILIKE ${searchParam}
+      OR c.description ILIKE ${searchParam}
     )`);
   }
 
@@ -560,17 +557,20 @@ export async function getCourseCatalog({ search = "", campus = "", limit = 100 }
   const result = await pool.query(
     `
       SELECT
-        cs.course_code,
+        c.course_code,
         c.title,
         c.credits,
         c.prerequisite,
         c.description,
-        ARRAY_AGG(DISTINCT cs.campus) AS campuses
-      FROM course_sections cs
-      LEFT JOIN courses c ON c.course_code = cs.course_code
+        COALESCE(
+          ARRAY_AGG(DISTINCT cs.campus) FILTER (WHERE cs.campus IS NOT NULL),
+          ARRAY[]::text[]
+        ) AS campuses
+      FROM courses c
+      LEFT JOIN course_sections cs ON cs.course_code = c.course_code
       ${whereClause}
-      GROUP BY cs.course_code, c.title, c.credits, c.prerequisite, c.description
-      ORDER BY cs.course_code ASC
+      GROUP BY c.course_code, c.title, c.credits, c.prerequisite, c.description
+      ORDER BY c.course_code ASC
       LIMIT ${limitParam};
     `,
     values
