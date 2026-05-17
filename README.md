@@ -208,3 +208,22 @@ Expected collection:
 course_embeddings
 2442
 ```
+## Installation
+
+1. Clone the repository
+
+```bash
+git clone <repo-link>
+```
+
+2. Install dependencies
+
+```bash
+npm install
+```
+
+3. Start the development server
+
+```bash
+npm start
+```
