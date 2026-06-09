@@ -129,6 +129,18 @@ def extract_search_terms(query: str) -> list[str]:
     terms.extend(quoted)
 
     for match in re.finditer(
+        r"\b(?:another|other|additional|extra)?\s*"
+        r"(?:\d+|one|two|three|four|five|six)?\s*"
+        r"(?P<target>[A-Za-z][A-Za-z &'-]{2,60}?)\s+"
+        r"(?:courses?|classes?)\b",
+        query or "",
+        re.IGNORECASE,
+    ):
+        target = _clean_course_topic(match.group("target"))
+        if target and not extract_course_codes(target):
+            terms.append(target)
+
+    for match in re.finditer(
         r"\b(?:for|of|including|with)\s+(?P<targets>[^.?!]+)",
         query or "",
         re.IGNORECASE,
@@ -141,13 +153,42 @@ def extract_search_terms(query: str) -> list[str]:
     return _dedupe_terms(terms)
 
 
+def _clean_course_topic(value: str) -> str:
+    cleaned = re.sub(
+        r"\b(?:another|other|additional|extra|one|two|three|four|five|six|course|courses|class|classes|with|it|this|that)\b",
+        " ",
+        value,
+        flags=re.IGNORECASE,
+    )
+    cleaned = re.split(r"\b(?:schedule|register|take|add|include)\b", cleaned, flags=re.IGNORECASE)[-1]
+    cleaned = re.split(
+        r"\b(?:in beirut|in byblos|in jbeil|in jbiel|knowing that|prefer|with it|with this)\b",
+        cleaned,
+        maxsplit=1,
+        flags=re.IGNORECASE,
+    )[0]
+    words = [
+        word
+        for word in re.findall(r"[A-Za-z][A-Za-z'-]*", cleaned)
+        if word.lower() not in {"i", "need", "want", "to", "and", "in", "the", "my", "knowing"}
+    ]
+    return " ".join(words[-3:])
+
+
 def _clean_search_targets(value: str) -> str:
-    return re.split(
+    cleaned = re.split(
         r"\b(?:in beirut|in byblos|in jbeil|in jbiel|mwf|tr|avoid|without|do not want|don't want|dont want)\b",
         value,
         maxsplit=1,
         flags=re.IGNORECASE,
     )[0]
+    cleaned = re.sub(
+        r"\b(?:instructor|professor|prof\.?|teacher|with)\b",
+        " ",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+    return " ".join(cleaned.strip(" ,;:-").split())
 
 
 def _dedupe_terms(items: list[str]) -> list[str]:
@@ -156,7 +197,7 @@ def _dedupe_terms(items: list[str]) -> list[str]:
     for item in items:
         normalized = re.sub(r"\s+", " ", str(item).strip())
         key = normalized.lower()
-        if key and key not in seen:
+        if key and len(key) > 1 and key not in seen and key not in {"it", "this", "that", "knowing"}:
             seen.add(key)
             deduped.append(normalized)
     return deduped

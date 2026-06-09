@@ -9,7 +9,7 @@ from langchain.agents import create_agent
 from app.agent.preferences import DEFAULT_MAX_CREDITS, extract_max_credits
 from app.integrations.node_courses import extract_campus, extract_course_codes, fetch_schedule_sections
 from app.agent.tools import TOOLS
-from app.llm.gemini_client import get_gemini_llm
+from app.llm.groq_client import get_groq_llm
 from app.rag.course_lookup import lookup_course_descriptions
 from app.rag.retriever import retrieve_relevant_courses
 from app.scheduler.constraints import normalize_days, parse_time_value
@@ -17,6 +17,18 @@ from app.scheduler.optimizer import generate_optimal_schedules
 
 
 SCHEDULE_INTENT_RE = re.compile(r"\b(schedule|timetable|plan|semester|credits?)\b", re.IGNORECASE)
+INSTRUCTOR_COURSE_INTENT_RE = re.compile(
+    r"\b(?:course|class|section)\b.+\bwith\s+(?:professor|prof\.?|instructor)?\s*"
+    r"[A-Za-z][A-Za-z .'-]{1,90}(?:\s*\([A-Za-z]\))?|"
+    r"\bwith\s+(?:professor|prof\.?|instructor)?\s*"
+    r"[A-Za-z][A-Za-z .'-]{1,90}(?:\s*\([A-Za-z]\))?\s+(?:instructor|professor|prof\.?)\b",
+    re.IGNORECASE,
+)
+COURSE_REFERENCE_RE = re.compile(
+    r"\b(?:this|that|it|its|previous|last|selected|chosen)\s+(?:course|class)\b|"
+    r"\b(?:with|alongside|together\s+with)\s+(?:it|this|that)\b",
+    re.IGNORECASE,
+)
 GENERAL_CHAT_RE = re.compile(
     r"^\s*(?:hi|hello|hey|good\s+(?:morning|afternoon|evening)|thanks?|thank\s+you|ok(?:ay)?)\s*[!.?]*\s*$",
     re.IGNORECASE,
@@ -127,6 +139,7 @@ class AcademicAgent:
         self._agent: Any | None = None
         self._messages: list[dict[str, str]] = []
         self._last_schedule_courses: list[dict[str, Any]] = []
+        self._last_discussed_courses: list[dict[str, Any]] = []
         self._last_schedule_preferences: dict[str, Any] = _empty_schedule_preferences()
 
     def run(
@@ -136,6 +149,12 @@ class AcademicAgent:
         max_credits: float = DEFAULT_MAX_CREDITS,
         completed_courses: list[str] | None = None,
     ) -> dict[str, Any]:
+        if self._is_instructor_course_request(message):
+            return self._deterministic_run(
+                message,
+                max_credits=max_credits,
+                completed_courses=completed_courses or [],
+            )
         try:
             return self._agent_run(
                 message,
@@ -161,6 +180,13 @@ class AcademicAgent:
             self._remember(message, response)
             return {"response": response, "data": {"tool": "direct_reply", "source": "general_chat"}}
 
+        if self._is_instructor_course_request(message):
+            return self.generate_schedule(
+                message,
+                max_credits=max_credits,
+                completed_courses=completed_courses or [],
+            )
+
         if not SCHEDULE_INTENT_RE.search(message):
             return self.search_courses(message)
 
@@ -181,17 +207,26 @@ class AcademicAgent:
             "default_max_credits": DEFAULT_MAX_CREDITS,
             "requested_max_credits": extract_max_credits(message, max_credits),
             "completed_courses": completed_courses,
+            "last_discussed_courses": self._last_discussed_courses[:5],
+            "last_schedule_courses": self._last_schedule_courses[:8],
             "recent_memory": self._messages[-MAX_CONTEXT_USER_MESSAGES * 2 :],
         }
         agent_input = (
             "Handle the student request. Choose an appropriate tool when the request needs course "
             "data, schedule generation, or conflict checking. Answer directly without using a tool "
             "for greetings, thanks, small talk, or unclear messages that need clarification. "
-            "Use schedule_generator_tool for schedule, timetable, semester plan, credit-load, "
-            "add/drop, or conflict-resolution requests. Use course_description_tool only when "
-            "the student asks for details or a description of a specific course code. Use "
-            "course_search_tool for course discovery, recommendations, or topic searches. "
-            "Use conflict_checker_tool when the student asks whether a proposed schedule conflicts.\n\n"
+            "When calling a tool, fill its structured fields instead of passing the whole request "
+            "as one string. Use section_lookup_tool to show real offered sections for course codes, "
+            "CRNs, campuses, days, or instructors without optimizing. Use schedule_generator_tool "
+            "for schedule, timetable, semester plan, credit-load, add/drop, or conflict-resolution "
+            "requests. Use course_description_tool only when the student asks for details or a "
+            "description of a specific course code. Use course_search_tool for course discovery, "
+            "recommendations, or topic searches. Use conflict_checker_tool when the student asks "
+            "whether selected sections conflict.\n\n"
+            "Resolve words like 'this course', 'that course', or 'it' from last_discussed_courses. "
+            "For requests like 'this course with another two biology courses', include the referenced "
+            "course and set max_courses to 3. For 'with instructor X', put X in preferred_instructors "
+            "or instructors, not avoided_instructors.\n\n"
             f"Context JSON: {json.dumps(context, ensure_ascii=False, default=str)}\n"
             f"Student request: {message}"
         )
@@ -199,6 +234,7 @@ class AcademicAgent:
         response = _extract_agent_response_text(result)
         if not response:
             raise RuntimeError("Agent returned an empty response.")
+        self._remember_agent_payloads(result)
         self._remember(message, response)
         return {
             "response": response,
@@ -213,6 +249,7 @@ class AcademicAgent:
             result = self._course_description_run(message)
         else:
             result = self._course_search_run(message)
+        self._remember_discussed_courses(result)
         self._remember(message, result["response"])
         return result
 
@@ -227,6 +264,10 @@ class AcademicAgent:
     ) -> dict[str, Any]:
         preferences = _extract_schedule_preferences(message, preferred_days=preferred_days or [])
         target_credits = extract_max_credits(message, max_credits)
+        max_courses = _extract_course_count_limit(
+            message,
+            pinned_count=1 if self._references_previous_course(message) and self._last_discussed_courses else 0,
+        )
         if self._is_removal_schedule_request(message):
             result = self._remove_from_current_schedule(
                 message,
@@ -265,6 +306,7 @@ class AcademicAgent:
             avoided_time_blocks=preferences["avoided_time_blocks"],
             preferred_time_blocks=preferences["preferred_time_blocks"],
             selected_courses=course_targets,
+            max_courses=max_courses,
         )
         self._remember_generated_schedule(result, preferences, merge_preferences=False)
         self._remember(message, result["response"])
@@ -274,7 +316,7 @@ class AcademicAgent:
         if self._agent:
             return self._agent
         self._agent = create_agent(
-            model=get_gemini_llm(),
+            model=get_groq_llm(),
             tools=TOOLS,
             system_prompt=(
                 "You are an academic scheduling assistant for LAU students. Choose tools only when "
@@ -282,8 +324,13 @@ class AcademicAgent:
                 "For greetings, thanks, small talk, or unclear requests, answer directly and ask a "
                 "brief helpful follow-up instead of calling a tool. Use course_search_tool for course "
                 "discovery and recommendations, course_description_tool for exact course-code "
-                "description questions, schedule_generator_tool for schedule or semester planning "
-                "requests, and conflict_checker_tool to verify selected schedules. If the "
+                "description questions, section_lookup_tool for real offered sections without "
+                "optimization, schedule_generator_tool for schedule or semester planning requests, "
+                "and conflict_checker_tool to verify selected schedules. Fill tool arguments using "
+                "their schemas: course_codes, campus, max_credits, preferred_days, avoided_days, "
+                "preferred_instructors, avoided_instructors, selected_courses, max_courses, and time "
+                "blocks should be structured fields, not buried in prose. Resolve 'this course', "
+                "'that course', and 'it' from last_discussed_courses when it is provided. If the "
                 f"student states a credit target, use it; otherwise use {DEFAULT_MAX_CREDITS:g} "
                 "credits. Deterministic tools enforce constraints; do not invent courses, sections, "
                 "campuses, instructors, days, times, or rooms. When a tool returns JSON, summarize "
@@ -295,6 +342,7 @@ class AcademicAgent:
     def reset_memory(self) -> None:
         self._messages.clear()
         self._last_schedule_courses.clear()
+        self._last_discussed_courses.clear()
         self._last_schedule_preferences = _empty_schedule_preferences()
 
     def memory_snapshot(self) -> list[dict[str, str]]:
@@ -333,12 +381,13 @@ class AcademicAgent:
         preferred_time_blocks: list[dict[str, Any]],
         selected_courses: list[dict[str, Any]],
         pinned_courses: list[dict[str, Any]] | None = None,
+        max_courses: int | None = None,
     ) -> dict[str, Any]:
         try:
             sections = fetch_schedule_sections(
                 query=message,
                 selected_courses=selected_courses,
-                include_search_terms=not bool(selected_courses),
+                include_search_terms=True,
             )
         except RuntimeError:
             sections = []
@@ -356,6 +405,12 @@ class AcademicAgent:
             preferred_time_blocks=preferred_time_blocks,
             pinned_courses=pinned_courses or [],
             enforce_prerequisites=bool(completed_courses),
+            max_courses=max_courses,
+            required_course_codes=[
+                str(course.get("course_code") or "").strip()
+                for course in selected_courses
+                if str(course.get("course_code") or "").strip()
+            ],
         )
         best = generated["best_schedule"]
         best["explanation"] = (
@@ -370,6 +425,7 @@ class AcademicAgent:
             avoided_instructors=avoided_instructors,
             avoided_time_blocks=avoided_time_blocks,
             preferred_time_blocks=preferred_time_blocks,
+            max_courses=max_courses,
         )
         return {"response": best["explanation"], "data": generated}
 
@@ -410,6 +466,7 @@ class AcademicAgent:
             preferred_time_blocks=preferences["preferred_time_blocks"],
             selected_courses=addition_targets,
             pinned_courses=self._last_schedule_courses,
+            max_courses=_extract_course_count_limit(message, pinned_count=len(self._last_schedule_courses)),
         )
         best = result.get("data", {}).get("best_schedule", {})
         selected = best.get("selected_courses") or []
@@ -440,6 +497,12 @@ class AcademicAgent:
         if not has_previous_schedule or not has_course_target:
             return False
         return bool(ADDITIVE_SELECTED_COURSE_RE.search(message or "")) or bool(ADDITIVE_ACTION_RE.search(message or ""))
+
+    def _is_instructor_course_request(self, message: str) -> bool:
+        return bool(INSTRUCTOR_COURSE_INTENT_RE.search(message or ""))
+
+    def _references_previous_course(self, message: str) -> bool:
+        return bool(COURSE_REFERENCE_RE.search(message or ""))
 
     def _is_removal_schedule_request(self, message: str) -> bool:
         return bool(REMOVAL_SCHEDULE_RE.search(message or ""))
@@ -507,6 +570,10 @@ class AcademicAgent:
         for course in selected_courses:
             add_course(course)
 
+        if self._references_previous_course(message):
+            for course in self._last_discussed_courses[:1]:
+                add_course(course)
+
         for code in extract_course_codes(message):
             add_course({"course_code": code})
 
@@ -557,6 +624,18 @@ class AcademicAgent:
             if merge_preferences
             else _copy_schedule_preferences(preferences)
         )
+
+    def _remember_discussed_courses(self, result: dict[str, Any]) -> None:
+        courses = _courses_from_result_payload(result.get("data") or {})
+        if courses:
+            self._last_discussed_courses = courses[:10]
+
+    def _remember_agent_payloads(self, result: Any) -> None:
+        courses: list[dict[str, Any]] = []
+        for payload in _extract_agent_payloads(result):
+            courses.extend(_courses_from_result_payload(payload))
+        if courses:
+            self._last_discussed_courses = _dedupe_course_payloads(courses)[:10]
 
     def _course_search_run(self, message: str) -> dict[str, Any]:
         courses = retrieve_relevant_courses(self._contextual_query(message), top_k=10)
@@ -676,6 +755,69 @@ def _extract_agent_response_text(result: Any) -> str:
     return str(result or "").strip()
 
 
+def _extract_agent_payloads(result: Any) -> list[dict[str, Any]]:
+    payloads: list[dict[str, Any]] = []
+    if not isinstance(result, dict):
+        return payloads
+    messages = result.get("messages")
+    if not isinstance(messages, list):
+        return payloads
+    for message in messages:
+        content = getattr(message, "content", None)
+        if content is None and isinstance(message, dict):
+            content = message.get("content")
+        parsed = _parse_json_payload(content)
+        if isinstance(parsed, dict):
+            payloads.append(parsed)
+        elif isinstance(parsed, list):
+            payloads.append({"results": parsed})
+    return payloads
+
+
+def _parse_json_payload(content: Any) -> Any:
+    if isinstance(content, (dict, list)):
+        return content
+    if not isinstance(content, str):
+        return None
+    text = content.strip()
+    if not text or text[0] not in "[{":
+        return None
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        return None
+
+
+def _courses_from_result_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    candidates: list[Any] = []
+    for key in ("results", "courses", "sections", "selected_courses"):
+        value = payload.get(key)
+        if isinstance(value, list):
+            candidates.extend(value)
+    best_schedule = payload.get("best_schedule")
+    if isinstance(best_schedule, dict) and isinstance(best_schedule.get("selected_courses"), list):
+        candidates.extend(best_schedule["selected_courses"])
+    return [
+        dict(course)
+        for course in candidates
+        if isinstance(course, dict) and (course.get("course_code") or course.get("code") or course.get("course_id"))
+    ]
+
+
+def _dedupe_course_payloads(courses: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    seen = set()
+    deduped = []
+    for course in courses:
+        code = _compact_code(course.get("course_code") or course.get("code") or course.get("course_id"))
+        campus = str(course.get("campus") or "").lower()
+        key = (code, campus)
+        if not code or key in seen:
+            continue
+        seen.add(key)
+        deduped.append(course)
+    return deduped
+
+
 def _stringify_agent_content(content: Any) -> str:
     if isinstance(content, str):
         return content.strip()
@@ -792,6 +934,10 @@ def _format_schedule_response(
         lines.append(f"- Conflicts: {len(conflicts)}")
     if missing:
         lines.append(f"- Not scheduled: {', '.join(missing)}")
+    reason = _format_schedule_reason(selected, message)
+    if reason:
+        lines.append("")
+        lines.append(f"Why this schedule: {reason}")
     return "\n".join(lines)
 
 
@@ -840,6 +986,38 @@ def _weekly_hours(courses: list[dict[str, Any]]) -> float:
         if end_minutes > start_minutes:
             total_minutes += (end_minutes - start_minutes) * day_count
     return round(total_minutes / 60, 2)
+
+
+def _format_schedule_reason(courses: list[dict[str, Any]], message: str) -> str:
+    reasons = ["it keeps the selected sections non-conflicting"]
+    text = (message or "").lower()
+    campuses = _dedupe_values([course.get("campus") for course in courses if course.get("campus")])
+    if campuses:
+        reasons.append(f"uses the requested/available campus ({', '.join(campuses)})")
+    if re.search(r"\b(?:early|morning|finish\s+(?:early|earlier)|before\s+noon)\b", text):
+        latest = _latest_end_time(courses)
+        if latest:
+            reasons.append(f"prioritizes earlier classes; the latest class ends at {latest}")
+        else:
+            reasons.append("prioritizes earlier class times where section data allows")
+    if INSTRUCTOR_COURSE_INTENT_RE.search(message or ""):
+        instructors = _dedupe_values([course.get("instructor") for course in courses if course.get("instructor")])
+        if instructors:
+            reasons.append(f"matches the requested instructor when available ({', '.join(instructors)})")
+    if _extract_course_count_limit(message, pinned_count=0):
+        reasons.append("respects the requested number of courses")
+    return ", and ".join(reasons) + "."
+
+
+def _latest_end_time(courses: list[dict[str, Any]]) -> str:
+    latest = None
+    latest_text = ""
+    for course in courses:
+        parsed = parse_time_value(course.get("end_time"))
+        if parsed and (latest is None or parsed > latest):
+            latest = parsed
+            latest_text = str(course.get("end_time") or parsed.strftime("%H:%M"))
+    return latest_text
 
 
 def _extract_schedule_preferences(
@@ -896,6 +1074,7 @@ def _public_preferences(
     avoided_instructors: list[str],
     avoided_time_blocks: list[dict[str, Any]],
     preferred_time_blocks: list[dict[str, Any]],
+    max_courses: int | None = None,
 ) -> dict[str, Any]:
     return {
         "preferred_days": preferred_days,
@@ -903,6 +1082,7 @@ def _public_preferences(
         "avoided_instructors": avoided_instructors,
         "avoided_time_blocks": avoided_time_blocks,
         "preferred_time_blocks": preferred_time_blocks,
+        "max_courses": max_courses,
     }
 
 
@@ -939,6 +1119,55 @@ def _has_meaningful_course_query(message: str) -> bool:
         if token not in COURSE_QUERY_STOPWORDS
     ]
     return bool(tokens)
+
+
+def _extract_course_count_limit(message: str, *, pinned_count: int = 0) -> int | None:
+    text = str(message or "").lower()
+    number_words = {
+        "one": 1,
+        "two": 2,
+        "three": 3,
+        "four": 4,
+        "five": 5,
+        "six": 6,
+    }
+    number_pattern = "|".join(number_words)
+    another = re.search(
+        rf"\b(?:another|other|additional|extra)\s+(?P<count>\d+|{number_pattern})\s+"
+        r"(?:[a-z]+\s+){0,3}(?:courses?|classes?)\b",
+        text,
+    )
+    if another:
+        count = _parse_count(another.group("count"))
+        if count:
+            if re.search(r"\b(?:with|plus|alongside|together\s+with)\s+(?:it|this|that)\b", text):
+                return count + max(pinned_count, 1)
+            return count + pinned_count if pinned_count else count
+
+    exact = re.search(
+        rf"\b(?P<count>\d+|{number_pattern})\s+(?:[a-z]+\s+){{0,3}}(?:courses?|classes?)\b",
+        text,
+    )
+    if exact:
+        return _parse_count(exact.group("count"))
+
+    if re.search(r"\b(?:a|one|1)\s+(?:[a-z]+\s+){0,3}(?:course|class|section)\b", text):
+        return 1 + pinned_count if pinned_count else 1
+    return None
+
+
+def _parse_count(value: str) -> int | None:
+    words = {
+        "one": 1,
+        "two": 2,
+        "three": 3,
+        "four": 4,
+        "five": 5,
+        "six": 6,
+    }
+    if str(value).isdigit():
+        return int(value)
+    return words.get(str(value).lower())
 
 
 def _extract_preferred_days(message: str) -> list[str]:

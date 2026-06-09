@@ -9,6 +9,7 @@ from app.scheduler.constraints import (
     day_overlap,
     normalize_course_code,
     normalize_days,
+    parse_time_value,
     prerequisites_satisfied,
     sections_conflict,
     time_conflict,
@@ -23,16 +24,20 @@ def generate_optimal_schedules(
     completed_courses: list[str] | None = None,
     preferred_days: list[str] | None = None,
     avoided_days: list[str] | None = None,
+    preferred_instructors: list[str] | None = None,
     avoided_instructors: list[str] | None = None,
     avoided_time_blocks: list[dict[str, Any]] | None = None,
     preferred_time_blocks: list[dict[str, Any]] | None = None,
     pinned_courses: list[dict[str, Any]] | None = None,
     enforce_prerequisites: bool = False,
+    max_courses: int | None = None,
+    required_course_codes: list[str] | None = None,
     limit: int = 3,
 ) -> dict[str, Any]:
     completed = {normalize_course_code(code) for code in (completed_courses or [])}
     pinned = list(pinned_courses or [])
     pinned_codes = {normalize_course_code(course.get("course_code")) for course in pinned}
+    required_codes = {normalize_course_code(code) for code in (required_course_codes or [])}
     pinned_credits = sum(float(course.get("credits") or 0) for course in pinned)
     rejected: list[dict[str, Any]] = []
     eligible = _eligible_courses(
@@ -43,13 +48,17 @@ def generate_optimal_schedules(
         avoided_days=avoided_days,
         avoided_instructors=avoided_instructors,
         avoided_time_blocks=avoided_time_blocks,
+        preferred_time_blocks=preferred_time_blocks,
         pinned_codes=pinned_codes,
     )
     grouped = _group_by_course(eligible)
 
     groups = sorted(
         grouped.values(),
-        key=lambda items: max(score_course(item, preferred_days, preferred_time_blocks) for item in items),
+        key=lambda items: max(
+            score_course(item, preferred_days, preferred_time_blocks, preferred_instructors)
+            for item in items
+        ),
         reverse=True,
     )
     groups = groups[:18]
@@ -59,14 +68,21 @@ def generate_optimal_schedules(
     def backtrack(index: int, selected: list[dict[str, Any]], credits: float) -> None:
         if index >= len(groups):
             if selected or pinned:
-                schedules.append([*pinned, *selected])
+                schedule = [*pinned, *selected]
+                selected_codes = {normalize_course_code(course.get("course_code")) for course in schedule}
+                if required_codes and not required_codes.issubset(selected_codes):
+                    return
+                schedules.append(schedule)
             return
 
         backtrack(index + 1, selected, credits)
 
+        if max_courses is not None and len(pinned) + len(selected) >= max_courses:
+            return
+
         for section in sorted(
             groups[index],
-            key=lambda item: score_course(item, preferred_days, preferred_time_blocks),
+            key=lambda item: score_course(item, preferred_days, preferred_time_blocks, preferred_instructors),
             reverse=True,
         ):
             section_credits = float(section.get("credits") or 0)
@@ -94,15 +110,22 @@ def generate_optimal_schedules(
             max_credits=max_credits,
             preferred_days=preferred_days,
             preferred_time_blocks=preferred_time_blocks,
+            preferred_instructors=preferred_instructors,
         ),
         reverse=True,
     )
 
     alternatives = [
-        _summarize_schedule(schedule, max_credits, preferred_days, preferred_time_blocks)
+        _summarize_schedule(schedule, max_credits, preferred_days, preferred_time_blocks, preferred_instructors)
         for schedule in ranked[:limit]
     ]
-    best = alternatives[0] if alternatives else _summarize_schedule([], max_credits, preferred_days, preferred_time_blocks)
+    best = alternatives[0] if alternatives else _summarize_schedule(
+        [],
+        max_credits,
+        preferred_days,
+        preferred_time_blocks,
+        preferred_instructors,
+    )
     return {
         "best_schedule": best,
         "alternative_schedules": alternatives[1:],
@@ -119,6 +142,7 @@ def _eligible_courses(
     avoided_days: list[str] | None,
     avoided_instructors: list[str] | None,
     avoided_time_blocks: list[dict[str, Any]] | None,
+    preferred_time_blocks: list[dict[str, Any]] | None,
     pinned_codes: set[str],
 ) -> list[dict[str, Any]]:
     eligible = []
@@ -136,6 +160,7 @@ def _eligible_courses(
             avoided_days=avoided_days,
             avoided_instructors=avoided_instructors,
             avoided_time_blocks=avoided_time_blocks,
+            preferred_time_blocks=preferred_time_blocks,
         )
         if preference_reason:
             rejected.append(_rejection(course, preference_reason))
@@ -157,6 +182,7 @@ def _summarize_schedule(
     max_credits: float,
     preferred_days: list[str] | None,
     preferred_time_blocks: list[dict[str, Any]] | None,
+    preferred_instructors: list[str] | None,
 ) -> dict[str, Any]:
     total_credits = sum(float(course.get("credits") or 0) for course in courses)
     return {
@@ -167,6 +193,7 @@ def _summarize_schedule(
             max_credits=max_credits,
             preferred_days=preferred_days,
             preferred_time_blocks=preferred_time_blocks,
+            preferred_instructors=preferred_instructors,
         ),
         "conflicts": check_schedule_conflicts(courses),
     }
@@ -178,6 +205,7 @@ def _preference_rejection_reason(
     avoided_days: list[str] | None,
     avoided_instructors: list[str] | None,
     avoided_time_blocks: list[dict[str, Any]] | None,
+    preferred_time_blocks: list[dict[str, Any]] | None,
 ) -> str | None:
     avoided_day_values = normalize_days(avoided_days or [])
     if avoided_day_values and set(normalize_days(course.get("days"))) & set(avoided_day_values):
@@ -189,6 +217,9 @@ def _preference_rejection_reason(
 
     if _section_conflicts_time_blocks(course, avoided_time_blocks or []):
         return "Overlaps an avoided time window."
+
+    if _section_outside_preferred_blocks(course, preferred_time_blocks or []):
+        return "Falls outside the requested time window."
 
     return None
 
@@ -222,6 +253,35 @@ def _section_conflicts_time_blocks(course: dict[str, Any], blocks: list[dict[str
         ):
             return True
     return False
+
+
+def _section_outside_preferred_blocks(
+    course: dict[str, Any], preferred_time_blocks: list[dict[str, Any]]
+) -> bool:
+    """Return True if the section falls entirely outside every preferred time window.
+
+    A section is considered inside a block only when it starts at or after the block
+    start AND ends at or before the block end (fully contained, not just overlapping).
+    If course times cannot be parsed the section is not rejected.
+    """
+    if not preferred_time_blocks:
+        return False
+    course_start = parse_time_value(course.get("start_time"))
+    course_end = parse_time_value(course.get("end_time"))
+    if not course_start or not course_end:
+        return False
+    course_days = course.get("days")
+    for block in preferred_time_blocks:
+        block_days = block.get("days")
+        if block_days and not day_overlap(course_days, block_days):
+            continue
+        block_start = parse_time_value(block.get("start"))
+        block_end = parse_time_value(block.get("end"))
+        if not block_start or not block_end:
+            continue
+        if course_start >= block_start and course_end <= block_end:
+            return False
+    return True
 
 
 def _rejection(course: dict[str, Any], reason: str) -> dict[str, Any]:

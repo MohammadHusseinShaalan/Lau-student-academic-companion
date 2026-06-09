@@ -14,7 +14,7 @@ LOCAL_CHROMA_DIR = ROOT_DIR / ".chroma"
 
 @dataclass(frozen=True)
 class Settings:
-    gemini_api_key: str | None
+    groq_api_key: str | None
     qwen_api_key: str | None
     qwen_base_url: str
     qwen_embedding_model: str
@@ -37,7 +37,7 @@ class Settings:
     def from_env(cls) -> "Settings":
         load_dotenv(ROOT_DIR / ".env")
         return cls(
-            gemini_api_key=os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY"),
+            groq_api_key=os.getenv("GROQ_API_KEY"),
             qwen_api_key=os.getenv("QWEN_API_KEY") or os.getenv("DASHSCOPE_API_KEY"),
             qwen_base_url=os.getenv("QWEN_BASE_URL", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"),
             qwen_embedding_model=os.getenv("QWEN_EMBEDDING_MODEL", "text-embedding-v4"),
