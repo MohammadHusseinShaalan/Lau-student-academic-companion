@@ -1672,7 +1672,7 @@ function Dashboard({
           currentPage={dashboardView}
           onNavigate={onSetDashboardView}
         />
-        <Courses />
+        <Courses selectedCourses={selectedCourses} />
       </main>
     );
   }

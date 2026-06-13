@@ -6,6 +6,18 @@ import { ensureSavedScheduleForUser } from "../services/scheduleService.js";
 const router = express.Router();
 const PASSWORD_SALT_ROUNDS = 12;
 
+// // Temporary dummy account used while the database is unavailable.
+// // Lets you log in with admin@gmail.com / 123 without touching Postgres.
+// // The user object matches the shape produced by formatUser() below
+// // (id, email, username), which is what the frontend expects.
+// const DUMMY_EMAIL = "admin@gmail.com";
+// const DUMMY_PASSWORD = "123";
+// const DUMMY_USER = {
+//   id: 0,
+//   email: DUMMY_EMAIL,
+//   username: "admin"
+// };
+
 function formatUser(row) {
   return {
     id: row.id,
@@ -82,6 +94,17 @@ router.post("/login", async (request, response) => {
       message: "Email and password are required."
     });
   }
+
+  // // Database bypass: allow the dummy account to log in directly.
+  // // This runs before any pool.query / ensureSavedScheduleForUser call,
+  // // so it works even when Postgres is down.
+  // if (email === DUMMY_EMAIL && password === DUMMY_PASSWORD) {
+  //   return response.json({
+  //     success: true,
+  //     message: "Login successful",
+  //     user: formatUser(DUMMY_USER)
+  //   });
+  // }
 
   try {
     const userResult = await pool.query(

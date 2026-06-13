@@ -63,8 +63,17 @@ app.use((error, _request, response, _next) => {
   response.status(500).json({ success: false, message: "Server error." });
 });
 
-async function startServer() {
-  await initializeDatabase();
+async function startServer() { //when this is called
+  // Try to set up the database, but don't let a DB failure stop the server
+  // from starting. This way endpoints that don't need the DB (like the dummy
+  // login in routes/auth.js) keep working even when Postgres is unavailable.
+  try {
+    await initializeDatabase();
+  } catch (error) {
+    console.warn(
+      `Database initialization failed; starting server anyway (DB-backed routes will error): ${error.message}`
+    );
+  }
 
   app.listen(port, () => {
     console.log(`Scheduler API listening on http://localhost:${port}`);

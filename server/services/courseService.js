@@ -528,7 +528,7 @@ export async function getCourseCatalog({ search = "", campus = "", limit = 100 }
   const values = [];
   const trimmedSearch = String(search || "").trim();
   const databaseCampus = campusToDatabaseValue(campus);
-  const resultLimit = Math.min(Math.max(Number(limit) || 100, 1), 300);
+  const resultLimit = Math.min(Math.max(Number(limit) || 100, 1), 20);
 
   if (trimmedSearch) {
     values.push(`%${trimmedSearch}%`);
@@ -563,7 +563,7 @@ export async function getCourseCatalog({ search = "", campus = "", limit = 100 }
         c.prerequisite,
         c.description,
         COALESCE(
-          ARRAY_AGG(DISTINCT cs.campus) FILTER (WHERE cs.campus IS NOT NULL),
+          ARRAY_AGG(DISTINCT cs.campus::text) FILTER (WHERE cs.campus IS NOT NULL),
           ARRAY[]::text[]
         ) AS campuses
       FROM courses c
