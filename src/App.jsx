@@ -1,5 +1,6 @@
 import AdminDashboard from "./pages/AdminDashboard";
 import React, { useEffect, useMemo, useRef, useState } from "react";
+
 import {
   AlertTriangle,
   ArrowLeft,
@@ -37,6 +38,9 @@ import FreeRooms from "./pages/FreeRooms";
 /* =========================
    Constants And Utilities
 ========================= */
+/* =========================
+   Constants And Utilities
+   ========================= */
 
 const WEEK_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
 const DAY_SHORT_LABELS = {
