@@ -69,13 +69,7 @@ export default function NavBar({ onNavigate, currentPage }) {
             <span>Free Rooms</span>
           </button>
 
-          <button
-            className={`nav-link ${currentPage === "gpa" ? "active" : ""}`}
-            onClick={(e) => handleNavClick(e, "gpa")}
-          >
-            <GraduationCap size={18} />
-            <span>GPA</span>
-          </button>
+        
         </div>
 
         {/* Right Section: Profile Dropdown */}

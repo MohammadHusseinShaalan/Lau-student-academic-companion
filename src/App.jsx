@@ -31,7 +31,7 @@ import Classes from "./pages/Classes";
 import Courses from "./pages/Courses";
 import Profile from "./pages/Profile";
 import FreeRooms from "./pages/FreeRooms";
-import GPA from "./pages/GPA";
+
 
 /* =========================
    Constants And Utilities
@@ -1689,17 +1689,7 @@ function Dashboard({
     );
   }
 
-  if (dashboardView === "gpa") {
-    return (
-      <main className="app-shell">
-        <NavBar
-          currentPage={dashboardView}
-          onNavigate={onSetDashboardView}
-        />
-        <GPA />
-      </main>
-    );
-  }
+
 
   if (dashboardView === "profile") {
     return (

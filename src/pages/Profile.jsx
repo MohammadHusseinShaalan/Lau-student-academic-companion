@@ -396,10 +396,8 @@ export default function Profile({ currentUser = null, selectedCourses = [], onLo
                   </article>
                   <article>
                     <GraduationCap size={19} />
-                    <div>
-                      <h4>GPA Calculator</h4>
-                      <p>Estimate GPA by entering courses, credits, and expected grades.</p>
-                    </div>
+                   
+                     
                   </article>
                   <article>
                     <ShieldCheck size={19} />
