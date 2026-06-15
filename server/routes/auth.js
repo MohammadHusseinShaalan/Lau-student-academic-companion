@@ -5,6 +5,8 @@ import { ensureSavedScheduleForUser } from "../services/scheduleService.js";
 
 const router = express.Router();
 const PASSWORD_SALT_ROUNDS = 12;
+const ADMIN_EMAIL = "admin@university.edu";
+const ADMIN_PASSWORD = "admin123";
 
 // // Temporary dummy account used while the database is unavailable.
 // // Lets you log in with admin@gmail.com / 123 without touching Postgres.
@@ -83,10 +85,24 @@ router.post("/register", async (request, response) => {
     });
   }
 });
-
 router.post("/login", async (request, response) => {
   const email = normalizeEmail(request.body.email);
   const password = String(request.body.password || "");
+
+  console.log("LOGIN RECEIVED:", email, password);
+
+  if (email === ADMIN_EMAIL && password === ADMIN_PASSWORD) {
+    return response.json({
+      success: true,
+      message: "Admin login successful",
+      user: {
+        id: 0,
+        email: ADMIN_EMAIL,
+        username: "admin",
+        role: "admin"
+      }
+    });
+  }
 
   if (!email || !password) {
     return response.status(400).json({
@@ -95,18 +111,9 @@ router.post("/login", async (request, response) => {
     });
   }
 
-  // // Database bypass: allow the dummy account to log in directly.
-  // // This runs before any pool.query / ensureSavedScheduleForUser call,
-  // // so it works even when Postgres is down.
-  // if (email === DUMMY_EMAIL && password === DUMMY_PASSWORD) {
-  //   return response.json({
-  //     success: true,
-  //     message: "Login successful",
-  //     user: formatUser(DUMMY_USER)
-  //   });
-  // }
 
   try {
+  
     const userResult = await pool.query(
       "SELECT id, email, username, password_hash FROM users WHERE email = $1",
       [email]

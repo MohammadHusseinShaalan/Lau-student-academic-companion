@@ -1,3 +1,4 @@
+import AdminDashboard from "./pages/AdminDashboard";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -1179,11 +1180,17 @@ export default function App() {
     if (!result.success) {
       return result;
     }
+setCurrentUser(result.user);
+setIsAuthenticated(true);
 
-    setCurrentUser(result.user);
-    setIsAuthenticated(true);
-    setActiveView("dashboard");
-    setAuthSuccessMessage("");
+if (result.user.email === "admin@university.edu") {
+  setDashboardView("admin");
+} else {
+  setDashboardView("dashboard");
+}
+
+setActiveView("dashboard");
+setAuthSuccessMessage("");
 
     return {
       success: true
@@ -1652,6 +1659,14 @@ function Dashboard({
   dashboardView,
   onSetDashboardView
 }) {
+  if (dashboardView === "admin") {
+  return (
+    <main style={{ background: "white", color: "black", minHeight: "100vh" }}>
+      <AdminDashboard />
+    </main>
+  );
+}
+
   // Render alternate pages from navigation
   if (dashboardView === "classes") {
     return (
