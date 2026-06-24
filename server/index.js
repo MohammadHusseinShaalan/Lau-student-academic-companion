@@ -6,6 +6,7 @@ import coursesRoutes from "./routes/courses.js";
 import schedulesRoutes from "./routes/schedules.js";
 import classroomsRoutes from "./routes/classrooms.js";
 import freeRoomsRoutes from "./routes/freeRooms.js";
+import dataExtractionRoutes from "./routes/dataExtraction.js";
 import { initializeDatabase } from "./db.js";
 
 const app = express();
@@ -53,6 +54,7 @@ app.use("/api/courses", coursesRoutes);
 app.use("/api/schedules", schedulesRoutes);
 app.use("/api/classrooms", classroomsRoutes);
 app.use("/api/free-rooms", freeRoomsRoutes);
+app.use("/api/data-extraction", dataExtractionRoutes);
 
 app.use((_request, response) => {
   response.status(404).json({ success: false, message: "Route not found." });

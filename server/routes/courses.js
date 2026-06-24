@@ -1,5 +1,6 @@
 import express from "express";
 import {
+  getAvailableTerms,
   getCourseCatalog,
   getCourseHealth,
   getExactSectionsForCourses,
@@ -26,12 +27,23 @@ router.get("/health", async (_request, response) => {
   }
 });
 
+router.get("/terms", async (_request, response) => {
+  try {
+    const terms = await getAvailableTerms();
+    response.json({ success: true, terms });
+  } catch (error) {
+    console.error("Terms retrieval error:", error.message);
+    response.status(500).json({ success: false, message: "Unable to load available terms." });
+  }
+});
+
 router.get("/sections", async (request, response) => {
   try {
     const sections = await getSections({
       search: request.query.search,
       days: parseDays(request.query.days),
       campus: request.query.campus,
+      semester: request.query.semester,
       limit: request.query.limit
     });
 

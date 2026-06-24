@@ -1,45 +1,43 @@
 import express from "express";
-import { getSavedScheduleForUser, saveScheduleForUser } from "../services/scheduleService.js";
+import {
+  listSchedulesForTerm,
+  getScheduleById,
+  saveScheduleForUser,
+  renameSchedule,
+  deleteSchedule,
+  duplicateSchedule
+} from "../services/scheduleService.js";
 
 const router = express.Router();
 
-router.get("/me", async (request, response) => {
+// List a user's saved schedules for a term: GET /api/schedules?email=&term=
+router.get("/", async (request, response) => {
   try {
-    const result = await getSavedScheduleForUser(request.query.email);
+    const result = await listSchedulesForTerm(request.query.email, request.query.term);
 
     if (!result.ok) {
-      return response.status(result.status).json({
-        success: false,
-        message: result.message
-      });
+      return response.status(result.status).json({ success: false, message: result.message });
     }
 
-    return response.json({
-      success: true,
-      schedule: result.schedule
-    });
+    return response.json({ success: true, schedules: result.schedules });
   } catch (error) {
-    console.error("Saved schedule retrieval error:", error.message);
-    return response.status(500).json({
-      success: false,
-      message: "Unable to load the saved schedule."
-    });
+    console.error("Schedule list error:", error.message);
+    return response.status(500).json({ success: false, message: "Unable to load schedules." });
   }
 });
 
-router.post("/me", async (request, response) => {
+// Save (create or overwrite by name): POST /api/schedules
+router.post("/", async (request, response) => {
   try {
     const result = await saveScheduleForUser({
       email: request.body.email,
+      term: request.body.term,
       savedName: request.body.saved_name,
       crns: request.body.crns
     });
 
     if (!result.ok) {
-      return response.status(result.status).json({
-        success: false,
-        message: result.message
-      });
+      return response.status(result.status).json({ success: false, message: result.message });
     }
 
     return response.json({
@@ -48,11 +46,83 @@ router.post("/me", async (request, response) => {
       schedule: result.schedule
     });
   } catch (error) {
-    console.error("Saved schedule update error:", error.message);
-    return response.status(500).json({
-      success: false,
-      message: "Unable to save the schedule."
+    console.error("Schedule save error:", error.message);
+    return response.status(500).json({ success: false, message: "Unable to save the schedule." });
+  }
+});
+
+// Duplicate: POST /api/schedules/:id/duplicate
+router.post("/:id/duplicate", async (request, response) => {
+  try {
+    const result = await duplicateSchedule({
+      email: request.body.email,
+      scheduleId: request.params.id,
+      savedName: request.body.saved_name
     });
+
+    if (!result.ok) {
+      return response.status(result.status).json({ success: false, message: result.message });
+    }
+
+    return response.json({ success: true, message: "Schedule duplicated.", schedule: result.schedule });
+  } catch (error) {
+    console.error("Schedule duplicate error:", error.message);
+    return response.status(500).json({ success: false, message: "Unable to duplicate the schedule." });
+  }
+});
+
+// Get one schedule with its items: GET /api/schedules/:id?email=
+router.get("/:id", async (request, response) => {
+  try {
+    const result = await getScheduleById(request.query.email, request.params.id);
+
+    if (!result.ok) {
+      return response.status(result.status).json({ success: false, message: result.message });
+    }
+
+    return response.json({ success: true, schedule: result.schedule });
+  } catch (error) {
+    console.error("Schedule fetch error:", error.message);
+    return response.status(500).json({ success: false, message: "Unable to load the schedule." });
+  }
+});
+
+// Rename: PATCH /api/schedules/:id
+router.patch("/:id", async (request, response) => {
+  try {
+    const result = await renameSchedule({
+      email: request.body.email,
+      scheduleId: request.params.id,
+      savedName: request.body.saved_name
+    });
+
+    if (!result.ok) {
+      return response.status(result.status).json({ success: false, message: result.message });
+    }
+
+    return response.json({ success: true, message: "Schedule renamed.", schedule: result.schedule });
+  } catch (error) {
+    console.error("Schedule rename error:", error.message);
+    return response.status(500).json({ success: false, message: "Unable to rename the schedule." });
+  }
+});
+
+// Delete: DELETE /api/schedules/:id?email=
+router.delete("/:id", async (request, response) => {
+  try {
+    const result = await deleteSchedule({
+      email: request.query.email,
+      scheduleId: request.params.id
+    });
+
+    if (!result.ok) {
+      return response.status(result.status).json({ success: false, message: result.message });
+    }
+
+    return response.json({ success: true, message: "Schedule deleted." });
+  } catch (error) {
+    console.error("Schedule delete error:", error.message);
+    return response.status(500).json({ success: false, message: "Unable to delete the schedule." });
   }
 });
 

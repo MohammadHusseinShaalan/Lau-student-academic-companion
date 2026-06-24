@@ -1,5 +1,7 @@
 import React, { useState } from "react";
 
+const API_BASE_URL = (import.meta.env.VITE_API_URL || "http://localhost:5000").replace(/\/$/, "");
+
 export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState("overview"); 
   const [selectedSchedule, setSelectedSchedule] = useState(null); 
@@ -12,6 +14,12 @@ export default function AdminDashboard() {
     { id: "REP-992", name: "Spring_2026_Final_Tutors.xlsx", date: "2026-02-10", size: "24 KB", status: "Verified" },
     { id: "REP-991", name: "Beirut_Math_Peer_Matrix.csv", date: "2026-02-01", size: "14 KB", status: "Verified" }
   ]);
+
+  // --- STATES FOR TERM-BASED COURSE/SECTION EXTRACTION ---
+  const [term, setTerm] = useState("");
+  const [extracting, setExtracting] = useState(false);
+  const [extractMessage, setExtractMessage] = useState("");
+  const [extractError, setExtractError] = useState(false);
 
   // --- Theme Colors ---
   const colors = {
@@ -87,6 +95,39 @@ export default function AdminDashboard() {
       
       setSavedReports(prev => [newReport, ...prev]);
     }, 1500);
+  };
+
+  // --- HANDLER: RUN COURSE + SECTION SCRAPERS FOR A TERM ---
+  const handleRunExtraction = async () => {
+    const value = term.trim();
+    if (!value || extracting) return;
+
+    setExtracting(true);
+    setExtractError(false);
+    setExtractMessage("Running the catalog and schedule scrapers — this can take several minutes. Please keep this page open…");
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/data-extraction/run`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ term: value })
+      });
+      const data = await response.json();
+
+      if (response.ok && data.success) {
+        setExtractError(false);
+        setExtractMessage(`✓ Extraction complete for term ${data.term}. The courses and course_sections tables have been updated.`);
+      } else {
+        setExtractError(true);
+        const where = data.failedAt ? ` (failed at ${data.failedAt})` : "";
+        setExtractMessage(`✗ ${data.message || "Extraction failed."}${where}`);
+      }
+    } catch (error) {
+      setExtractError(true);
+      setExtractMessage(`✗ Could not reach the server: ${error.message}`);
+    } finally {
+      setExtracting(false);
+    }
   };
 
   return (
@@ -313,6 +354,66 @@ export default function AdminDashboard() {
                   </div>
                 )}
               </label>
+
+              {/* --- TERM-BASED COURSE & SECTION EXTRACTION --- */}
+              <div style={{ marginTop: "24px", paddingTop: "20px", borderTop: `1px solid ${colors.border}` }}>
+                <h4 style={{ margin: "0 0 6px 0", color: colors.textMain }}>Scrape Courses & Sections by Term</h4>
+                <p style={{ color: colors.textMuted, fontSize: "13px", margin: "0 0 14px 0" }}>
+                  Enter the Banner term code (e.g. <strong>202720</strong>) and run the catalog + schedule scrapers to refresh
+                  the <strong>courses</strong> and <strong>course_sections</strong> tables.
+                </p>
+
+                <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
+                  <input
+                    type="text"
+                    value={term}
+                    onChange={(e) => setTerm(e.target.value)}
+                    placeholder="Term code e.g. 202720"
+                    disabled={extracting}
+                    style={{
+                      padding: "10px 12px",
+                      borderRadius: "8px",
+                      border: `1px solid ${colors.border}`,
+                      fontSize: "14px",
+                      width: "200px",
+                      color: colors.textMain,
+                      backgroundColor: extracting ? "#f1f5f9" : "#fff"
+                    }}
+                  />
+                  <button
+                    onClick={handleRunExtraction}
+                    disabled={extracting || !term.trim()}
+                    style={{
+                      backgroundColor: (extracting || !term.trim()) ? colors.textMuted : colors.lauGreen,
+                      color: "#fff",
+                      border: "none",
+                      padding: "11px 18px",
+                      borderRadius: "8px",
+                      fontWeight: "600",
+                      fontSize: "14px",
+                      cursor: (extracting || !term.trim()) ? "not-allowed" : "pointer",
+                      transition: "all 0.2s ease"
+                    }}
+                  >
+                    {extracting ? "Running scrapers…" : "Run Course Extraction"}
+                  </button>
+                </div>
+
+                {extractMessage && (
+                  <div style={{
+                    marginTop: "14px",
+                    padding: "12px 14px",
+                    borderRadius: "8px",
+                    fontSize: "13px",
+                    whiteSpace: "pre-wrap",
+                    backgroundColor: extractError ? "#fef2f2" : "#f0fdf4",
+                    color: extractError ? "#b91c1c" : "#15803d",
+                    border: `1px solid ${extractError ? "#fecaca" : "#bbf7d0"}`
+                  }}>
+                    {extractMessage}
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* NEW SECTION: Saved Reports Registry Logs */}

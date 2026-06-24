@@ -12,6 +12,8 @@ import {
   Check,
   CheckCircle2,
   Clock3,
+  Copy,
+  FilePlus2,
   FileText,
   GraduationCap,
   KeyRound,
@@ -19,6 +21,7 @@ import {
   Mail,
   MapPin,
   MessageCircle,
+  Pencil,
   Plus,
   Search,
   Send,
@@ -29,6 +32,8 @@ import {
   X
 } from "lucide-react";
 import NavBar from "./components/NavBar";
+import TermSelect from "./components/TermSelect";
+import { useTerm } from "./context/TermContext";
 import Classes from "./pages/Classes";
 import Courses from "./pages/Courses";
 import Profile from "./pages/Profile";
@@ -112,6 +117,42 @@ async function postApiData(path, payload) {
 
   if (!response.ok || data.success === false) {
     throw new Error(data.message || "Unable to save data.");
+  }
+
+  return data;
+}
+
+async function patchApiData(path, payload) {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify(payload)
+  });
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok || data.success === false) {
+    throw new Error(data.message || "Unable to update data.");
+  }
+
+  return data;
+}
+
+async function deleteApiData(path, queryParams = {}) {
+  const url = new URL(`${API_BASE_URL}${path}`);
+
+  Object.entries(queryParams).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && String(value).trim() !== "") {
+      url.searchParams.set(key, value);
+    }
+  });
+
+  const response = await fetch(url, { method: "DELETE" });
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok || data.success === false) {
+    throw new Error(data.message || "Unable to delete data.");
   }
 
   return data;
@@ -1106,6 +1147,28 @@ export default function App() {
     error: ""
   });
 
+  // Per-term saved schedules: the list for the selected term, the one currently
+  // loaded into the timetable ("active"), and a dialog descriptor for the
+  // name/confirm prompts used by Save / Rename / Duplicate / Delete.
+  const { term } = useTerm();
+  const [termSchedules, setTermSchedules] = useState([]);
+  const [activeSchedule, setActiveSchedule] = useState(null);
+  const [scheduleDialog, setScheduleDialog] = useState(null);
+
+  // Refs let the term-change effect read the latest working set / active
+  // schedule without re-subscribing every keystroke.
+  const selectedScheduleCoursesRef = useRef([]);
+  const activeScheduleRef = useRef(null);
+  const prevTermRef = useRef(undefined);
+
+  useEffect(() => {
+    selectedScheduleCoursesRef.current = selectedScheduleCourses;
+  }, [selectedScheduleCourses]);
+
+  useEffect(() => {
+    activeScheduleRef.current = activeSchedule;
+  }, [activeSchedule]);
+
   const selectedScheduleCourseIdSet = useMemo(() => {
     return new Set(selectedScheduleCourses.map((course) => course.id));
   }, [selectedScheduleCourses]);
@@ -1123,52 +1186,118 @@ export default function App() {
       return undefined;
     }
 
+    const email = currentUser.email;
     let didCancel = false;
 
-    async function loadSavedSchedule() {
-      setSchedulePersistenceState((currentState) => ({
-        ...currentState,
-        isLoading: true,
-        message: "",
-        error: ""
-      }));
+    // Silently persist the active (already-named) schedule before leaving its
+    // term. A brand-new unnamed draft is skipped — the user names it via Save.
+    async function autoSaveActive(previousTerm) {
+      const active = activeScheduleRef.current;
+      if (!previousTerm || !active?.id || !active?.name) {
+        return;
+      }
+
+      const crns = selectedScheduleCoursesRef.current
+        .map((course) => Number(course.crn))
+        .filter((crn) => Number.isInteger(crn) && crn > 0);
 
       try {
-        const data = await getApiData("/api/schedules/me", { email: currentUser.email });
+        await postApiData("/api/schedules", {
+          email,
+          term: previousTerm,
+          saved_name: active.name,
+          crns
+        });
+      } catch (error) {
+        // Non-fatal: don't block navigation if the auto-save fails.
+      }
+    }
 
+    async function loadForTerm() {
+      const previousTerm = prevTermRef.current;
+
+      if (previousTerm !== undefined && previousTerm !== term) {
+        await autoSaveActive(previousTerm);
+      }
+      prevTermRef.current = term;
+
+      if (!term) {
+        if (!didCancel) {
+          setSelectedScheduleCourses([]);
+          setTermSchedules([]);
+          setActiveSchedule(null);
+          setSchedulePersistenceState((current) => ({ ...current, isLoading: false, message: "", error: "" }));
+        }
+        return;
+      }
+
+      setSchedulePersistenceState((current) => ({ ...current, isLoading: true, message: "", error: "" }));
+
+      try {
+        const listData = await getApiData("/api/schedules", { email, term });
         if (didCancel) {
           return;
         }
 
-        const savedCourses = (data.schedule?.items || []).map(normalizeApiSection);
-        setSelectedScheduleCourses(savedCourses);
-        setSchedulePersistenceState((currentState) => ({
-          ...currentState,
-          isLoading: false,
-          message: savedCourses.length > 0 ? "Saved schedule loaded." : "",
-          error: ""
-        }));
+        const schedules = listData.schedules || [];
+        setTermSchedules(schedules);
+
+        if (schedules.length > 0) {
+          const mostRecent = schedules[0];
+          const full = await getApiData(`/api/schedules/${mostRecent.generated_schedule_id}`, { email });
+          if (didCancel) {
+            return;
+          }
+
+          setSelectedScheduleCourses((full.schedule?.items || []).map(normalizeApiSection));
+          setActiveSchedule({ id: mostRecent.generated_schedule_id, name: mostRecent.saved_name });
+          setSchedulePersistenceState((current) => ({
+            ...current,
+            isLoading: false,
+            message: `Loaded "${mostRecent.saved_name}".`,
+            error: ""
+          }));
+        } else {
+          setSelectedScheduleCourses([]);
+          setActiveSchedule(null);
+          setSchedulePersistenceState((current) => ({ ...current, isLoading: false, message: "", error: "" }));
+        }
       } catch (error) {
         if (didCancel) {
           return;
         }
 
         setSelectedScheduleCourses([]);
-        setSchedulePersistenceState((currentState) => ({
-          ...currentState,
+        setTermSchedules([]);
+        setActiveSchedule(null);
+        setSchedulePersistenceState((current) => ({
+          ...current,
           isLoading: false,
           message: "",
-          error: error.message || "Unable to load saved schedule."
+          error: error.message || "Unable to load schedules."
         }));
       }
     }
 
-    loadSavedSchedule();
+    loadForTerm();
 
     return () => {
       didCancel = true;
     };
-  }, [currentUser?.email, isAuthenticated]);
+  }, [term, currentUser?.email, isAuthenticated]);
+
+  async function refreshTermSchedules() {
+    if (!currentUser?.email || !term) {
+      return;
+    }
+
+    try {
+      const listData = await getApiData("/api/schedules", { email: currentUser.email, term });
+      setTermSchedules(listData.schedules || []);
+    } catch (error) {
+      // Keep the stale list rather than wiping the picker on a transient error.
+    }
+  }
 
   function clearSchedulePersistenceMessage() {
     setSchedulePersistenceState((currentState) => ({
@@ -1223,6 +1352,10 @@ setAuthSuccessMessage("");
     setActiveView("dashboard");
     setAuthView("login");
     setSelectedScheduleCourses([]);
+    setTermSchedules([]);
+    setActiveSchedule(null);
+    setScheduleDialog(null);
+    prevTermRef.current = undefined;
     setAiSelectedCourses([]);
     setAiMessages(initialAiMessages);
     setAiInputValue("");
@@ -1274,50 +1407,252 @@ setAuthSuccessMessage("");
 
   function handleApplyAiSchedule(courses) {
     clearSchedulePersistenceMessage();
-    setSelectedScheduleCourses(courses);
+    // Stamp the current term so the AI plan shows under the active term's timetable.
+    const stampedCourses = term ? courses.map((course) => ({ ...course, semester: term })) : courses;
+    setSelectedScheduleCourses(stampedCourses);
+    setActiveSchedule(null); // AI result is a fresh draft until the user names + saves it
     setActiveView("dashboard");
   }
 
-  async function handleSaveSchedule() {
-    if (!currentUser?.email) {
-      setSchedulePersistenceState((currentState) => ({
-        ...currentState,
-        message: "",
-        error: "Please log in again before saving your schedule."
-      }));
+  function setScheduleError(messageText) {
+    setSchedulePersistenceState((currentState) => ({ ...currentState, message: "", error: messageText }));
+  }
+
+  // "New" starts a blank draft for the current term (named on first Save).
+  function handleNewSchedule() {
+    clearSchedulePersistenceMessage();
+    setSelectedScheduleCourses([]);
+    setActiveSchedule(null);
+  }
+
+  // Load a saved schedule into the timetable, auto-saving the current active one first.
+  async function handleSelectSchedule(scheduleId) {
+    const numericId = Number(scheduleId);
+
+    if (!currentUser?.email || !Number.isInteger(numericId) || numericId <= 0 || activeSchedule?.id === numericId) {
       return;
     }
 
-    setSchedulePersistenceState((currentState) => ({
-      ...currentState,
-      isSaving: true,
-      message: "",
-      error: ""
-    }));
+    if (activeSchedule?.id && activeSchedule?.name) {
+      const crns = selectedScheduleCourses
+        .map((course) => Number(course.crn))
+        .filter((crn) => Number.isInteger(crn) && crn > 0);
+      try {
+        await postApiData("/api/schedules", {
+          email: currentUser.email,
+          term,
+          saved_name: activeSchedule.name,
+          crns
+        });
+      } catch (error) {
+        // Non-fatal: continue loading the requested schedule.
+      }
+    }
+
+    setSchedulePersistenceState((current) => ({ ...current, isLoading: true, message: "", error: "" }));
 
     try {
-      const crns = selectedScheduleCourses.map((course) => Number(course.crn));
-      const data = await postApiData("/api/schedules/me", {
+      const full = await getApiData(`/api/schedules/${numericId}`, { email: currentUser.email });
+      setSelectedScheduleCourses((full.schedule?.items || []).map(normalizeApiSection));
+      setActiveSchedule({ id: numericId, name: full.schedule.saved_name });
+      await refreshTermSchedules();
+      setSchedulePersistenceState((current) => ({
+        ...current,
+        isLoading: false,
+        message: `Loaded "${full.schedule.saved_name}".`,
+        error: ""
+      }));
+    } catch (error) {
+      setSchedulePersistenceState((current) => ({
+        ...current,
+        isLoading: false,
+        message: "",
+        error: error.message || "Unable to load schedule."
+      }));
+    }
+  }
+
+  // Save always asks for a name; a matching name in this term overwrites it.
+  function handleSaveSchedule() {
+    if (!currentUser?.email) {
+      setScheduleError("Please log in again before saving your schedule.");
+      return;
+    }
+    if (!term) {
+      setScheduleError("Select a term before saving a schedule.");
+      return;
+    }
+
+    setScheduleDialog({
+      type: "name",
+      title: "Save schedule",
+      label: "Schedule name",
+      placeholder: "e.g. Plan A",
+      defaultValue: activeSchedule?.name || "",
+      confirmLabel: "Save",
+      onConfirm: (name) => doSaveSchedule(name)
+    });
+  }
+
+  async function doSaveSchedule(rawName) {
+    const cleanName = String(rawName || "").trim();
+    if (!cleanName) {
+      return;
+    }
+
+    setScheduleDialog(null);
+    setSchedulePersistenceState((current) => ({ ...current, isSaving: true, message: "", error: "" }));
+
+    try {
+      const crns = selectedScheduleCourses
+        .map((course) => Number(course.crn))
+        .filter((crn) => Number.isInteger(crn) && crn > 0);
+      const data = await postApiData("/api/schedules", {
         email: currentUser.email,
-        saved_name: "Fall 2026 Plan",
+        term,
+        saved_name: cleanName,
         crns
       });
-      const savedCourses = (data.schedule?.items || []).map(normalizeApiSection);
-
-      setSelectedScheduleCourses(savedCourses);
-      setSchedulePersistenceState((currentState) => ({
-        ...currentState,
+      setSelectedScheduleCourses((data.schedule?.items || []).map(normalizeApiSection));
+      setActiveSchedule({ id: data.schedule.generated_schedule_id, name: data.schedule.saved_name });
+      await refreshTermSchedules();
+      setSchedulePersistenceState((current) => ({
+        ...current,
         isSaving: false,
         message: data.message || "Schedule saved successfully.",
         error: ""
       }));
     } catch (error) {
-      setSchedulePersistenceState((currentState) => ({
-        ...currentState,
+      setSchedulePersistenceState((current) => ({
+        ...current,
         isSaving: false,
         message: "",
         error: error.message || "Unable to save schedule."
       }));
+    }
+  }
+
+  function handleRenameSchedule() {
+    if (!activeSchedule?.id) {
+      setScheduleError("Select a saved schedule to rename.");
+      return;
+    }
+
+    setScheduleDialog({
+      type: "name",
+      title: "Rename schedule",
+      label: "New name",
+      defaultValue: activeSchedule.name,
+      confirmLabel: "Rename",
+      onConfirm: (name) => doRenameSchedule(name)
+    });
+  }
+
+  async function doRenameSchedule(rawName) {
+    const cleanName = String(rawName || "").trim();
+    if (!cleanName) {
+      return;
+    }
+
+    setScheduleDialog(null);
+
+    try {
+      const data = await patchApiData(`/api/schedules/${activeSchedule.id}`, {
+        email: currentUser.email,
+        saved_name: cleanName
+      });
+      setActiveSchedule((current) => ({ ...current, name: data.schedule.saved_name }));
+      await refreshTermSchedules();
+      setSchedulePersistenceState((current) => ({ ...current, message: "Schedule renamed.", error: "" }));
+    } catch (error) {
+      setScheduleError(error.message || "Unable to rename schedule.");
+    }
+  }
+
+  function handleDuplicateSchedule() {
+    if (!activeSchedule?.id) {
+      setScheduleError("Select a saved schedule to duplicate.");
+      return;
+    }
+
+    setScheduleDialog({
+      type: "name",
+      title: "Duplicate schedule",
+      label: "New schedule name",
+      defaultValue: `${activeSchedule.name} (copy)`,
+      confirmLabel: "Duplicate",
+      onConfirm: (name) => doDuplicateSchedule(name)
+    });
+  }
+
+  async function doDuplicateSchedule(rawName) {
+    const cleanName = String(rawName || "").trim();
+    if (!cleanName) {
+      return;
+    }
+
+    setScheduleDialog(null);
+
+    try {
+      const data = await postApiData(`/api/schedules/${activeSchedule.id}/duplicate`, {
+        email: currentUser.email,
+        saved_name: cleanName
+      });
+      setSelectedScheduleCourses((data.schedule?.items || []).map(normalizeApiSection));
+      setActiveSchedule({ id: data.schedule.generated_schedule_id, name: data.schedule.saved_name });
+      await refreshTermSchedules();
+      setSchedulePersistenceState((current) => ({ ...current, message: "Schedule duplicated.", error: "" }));
+    } catch (error) {
+      setScheduleError(error.message || "Unable to duplicate schedule.");
+    }
+  }
+
+  function handleDeleteSchedule() {
+    if (!activeSchedule?.id) {
+      setScheduleError("Select a saved schedule to delete.");
+      return;
+    }
+
+    setScheduleDialog({
+      type: "confirm",
+      title: "Delete schedule",
+      message: `Delete "${activeSchedule.name}"? This can't be undone.`,
+      confirmLabel: "Delete",
+      danger: true,
+      onConfirm: () => doDeleteSchedule()
+    });
+  }
+
+  async function doDeleteSchedule() {
+    setScheduleDialog(null);
+    const deletedId = activeSchedule?.id;
+
+    if (!deletedId) {
+      return;
+    }
+
+    try {
+      await deleteApiData(`/api/schedules/${deletedId}`, { email: currentUser.email });
+
+      const listData = await getApiData("/api/schedules", { email: currentUser.email, term });
+      const schedules = listData.schedules || [];
+      setTermSchedules(schedules);
+
+      if (schedules.length > 0) {
+        const mostRecent = schedules[0];
+        const full = await getApiData(`/api/schedules/${mostRecent.generated_schedule_id}`, {
+          email: currentUser.email
+        });
+        setSelectedScheduleCourses((full.schedule?.items || []).map(normalizeApiSection));
+        setActiveSchedule({ id: mostRecent.generated_schedule_id, name: mostRecent.saved_name });
+      } else {
+        setSelectedScheduleCourses([]);
+        setActiveSchedule(null);
+      }
+
+      setSchedulePersistenceState((current) => ({ ...current, isLoading: false, message: "Schedule deleted.", error: "" }));
+    } catch (error) {
+      setScheduleError(error.message || "Unable to delete schedule.");
     }
   }
 
@@ -1347,39 +1682,126 @@ setAuthSuccessMessage("");
     );
   }
 
-  if (activeView === "ai") {
-    return (
-      <AIChatPage
-        selectedCourses={selectedScheduleCourses}
-        aiSelectedCourses={aiSelectedCourses}
-        aiSelectedCourseIdSet={aiSelectedCourseIdSet}
-        onBack={() => setActiveView("dashboard")}
-        onAddCourse={handleAddAiPlanningCourse}
-        onRemoveAiCourse={handleRemoveAiPlanningCourse}
-        onApplySchedule={handleApplyAiSchedule}
-        aiMessages={aiMessages}
-        setAiMessages={setAiMessages}
-        aiInputValue={aiInputValue}
-        setAiInputValue={setAiInputValue}
-        currentUser={currentUser}
-      />
-    );
+  const scheduleManager = {
+    schedules: termSchedules,
+    activeSchedule,
+    onSelectSchedule: handleSelectSchedule,
+    onNewSchedule: handleNewSchedule,
+    onRenameSchedule: handleRenameSchedule,
+    onDuplicateSchedule: handleDuplicateSchedule,
+    onDeleteSchedule: handleDeleteSchedule
+  };
+
+  return (
+    <>
+      {activeView === "ai" ? (
+        <AIChatPage
+          selectedCourses={selectedScheduleCourses}
+          aiSelectedCourses={aiSelectedCourses}
+          aiSelectedCourseIdSet={aiSelectedCourseIdSet}
+          onBack={() => setActiveView("dashboard")}
+          onAddCourse={handleAddAiPlanningCourse}
+          onRemoveAiCourse={handleRemoveAiPlanningCourse}
+          onApplySchedule={handleApplyAiSchedule}
+          aiMessages={aiMessages}
+          setAiMessages={setAiMessages}
+          aiInputValue={aiInputValue}
+          setAiInputValue={setAiInputValue}
+          currentUser={currentUser}
+        />
+      ) : (
+        <Dashboard
+          selectedCourses={selectedScheduleCourses}
+          selectedCourseIdSet={selectedScheduleCourseIdSet}
+          onAddCourse={handleAddScheduleCourse}
+          onRemoveCourse={handleRemoveCourse}
+          onOpenAi={() => setActiveView("ai")}
+          onLogout={handleLogout}
+          currentUser={currentUser}
+          schedulePersistenceState={schedulePersistenceState}
+          onSaveSchedule={handleSaveSchedule}
+          scheduleManager={scheduleManager}
+          dashboardView={dashboardView}
+          onSetDashboardView={setDashboardView}
+        />
+      )}
+
+      {scheduleDialog && (
+        <ScheduleDialog
+          key={`${scheduleDialog.type}-${scheduleDialog.title}`}
+          dialog={scheduleDialog}
+          onCancel={() => setScheduleDialog(null)}
+        />
+      )}
+    </>
+  );
+}
+
+/* =========================
+   Schedule Dialog (name / confirm)
+========================= */
+
+function ScheduleDialog({ dialog, onCancel }) {
+  const isNameDialog = dialog.type === "name";
+  const [value, setValue] = useState(dialog.defaultValue || "");
+
+  function handleConfirm() {
+    if (isNameDialog) {
+      const trimmed = value.trim();
+      if (!trimmed) {
+        return;
+      }
+      dialog.onConfirm(trimmed);
+    } else {
+      dialog.onConfirm();
+    }
   }
 
   return (
-    <Dashboard
-      selectedCourses={selectedScheduleCourses}
-      selectedCourseIdSet={selectedScheduleCourseIdSet}
-      onAddCourse={handleAddScheduleCourse}
-      onRemoveCourse={handleRemoveCourse}
-      onOpenAi={() => setActiveView("ai")}
-      onLogout={handleLogout}
-      currentUser={currentUser}
-      schedulePersistenceState={schedulePersistenceState}
-      onSaveSchedule={handleSaveSchedule}
-      dashboardView={dashboardView}
-      onSetDashboardView={setDashboardView}
-    />
+    <div className="schedule-dialog-overlay" role="dialog" aria-modal="true" aria-label={dialog.title}>
+      <div className="schedule-dialog">
+        <div className="schedule-dialog-header">
+          <h2>{dialog.title}</h2>
+          <button type="button" className="schedule-dialog-close" onClick={onCancel} aria-label="Close">
+            <X size={18} />
+          </button>
+        </div>
+
+        {isNameDialog ? (
+          <label className="schedule-dialog-field">
+            <span>{dialog.label}</span>
+            <input
+              type="text"
+              autoFocus
+              value={value}
+              placeholder={dialog.placeholder || ""}
+              onChange={(event) => setValue(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  handleConfirm();
+                }
+              }}
+            />
+          </label>
+        ) : (
+          <p className="schedule-dialog-message">{dialog.message}</p>
+        )}
+
+        <div className="schedule-dialog-actions">
+          <button type="button" className="schedule-dialog-cancel" onClick={onCancel}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className={`schedule-dialog-confirm${dialog.danger ? " is-danger" : ""}`}
+            onClick={handleConfirm}
+            disabled={isNameDialog && !value.trim()}
+          >
+            {dialog.confirmLabel || "Confirm"}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -1660,9 +2082,35 @@ function Dashboard({
   currentUser,
   schedulePersistenceState,
   onSaveSchedule,
+  scheduleManager,
   dashboardView,
   onSetDashboardView
 }) {
+  // One shared term drives the whole app. The schedule is scoped to it, so all
+  // of these are computed from the term's courses only. Hooks live above the
+  // early returns below to keep their order stable across views.
+  const { term } = useTerm();
+  const termCourses = useMemo(
+    () => (term ? selectedCourses.filter((course) => course.semester === term) : []),
+    [selectedCourses, term]
+  );
+  const conflictReport = useMemo(() => detectScheduleConflicts(termCourses), [termCourses]);
+  const totalCredits = useMemo(
+    () => termCourses.reduce((sum, course) => sum + course.credits, 0),
+    [termCourses]
+  );
+  const totalWeeklyHours = useMemo(() => getWeeklyHours(termCourses), [termCourses]);
+
+  function handleOpenPdfView() {
+    openSchedulePdfView({
+      selectedCourses: termCourses,
+      currentUser,
+      totalCredits,
+      totalWeeklyHours,
+      conflictReport
+    });
+  }
+
   if (dashboardView === "admin") {
   return (
     <main style={{ background: "white", color: "black", minHeight: "100vh" }}>
@@ -1727,48 +2175,46 @@ function Dashboard({
   }
 
   // Default dashboard view
-  const conflictReport = useMemo(() => detectScheduleConflicts(selectedCourses), [selectedCourses]);
-  const totalCredits = useMemo(() => {
-    return selectedCourses.reduce((sum, course) => sum + course.credits, 0);
-  }, [selectedCourses]);
-  const totalWeeklyHours = useMemo(() => getWeeklyHours(selectedCourses), [selectedCourses]);
-
-  function handleOpenPdfView() {
-    openSchedulePdfView({
-      selectedCourses,
-      currentUser,
-      totalCredits,
-      totalWeeklyHours,
-      conflictReport
-    });
-  }
-
   return (
     <main className="app-shell">
-      <NavBar 
-        currentPage={dashboardView} 
+      <NavBar
+        currentPage={dashboardView}
         onNavigate={onSetDashboardView}
       />
       <div className="dashboard-grid">
         <aside className="left-sidebar">
           <ScheduleStatusPanel
-            selectedCourses={selectedCourses}
+            selectedCourses={termCourses}
             conflictReport={conflictReport}
             totalCredits={totalCredits}
             totalWeeklyHours={totalWeeklyHours}
             schedulePersistenceState={schedulePersistenceState}
             onSaveSchedule={onSaveSchedule}
             onOpenPdfView={handleOpenPdfView}
+            term={term}
+            scheduleManager={scheduleManager}
           />
-          <SelectedCoursesPanel selectedCourses={selectedCourses} onRemoveCourse={onRemoveCourse} />
+          <SelectedCoursesPanel selectedCourses={termCourses} onRemoveCourse={onRemoveCourse} />
         </aside>
 
         <section className="center-panel">
-          <Timetable
-            selectedCourses={selectedCourses}
-            conflictReport={conflictReport}
-            onRemoveCourse={onRemoveCourse}
-          />
+          {term ? (
+            <Timetable
+              selectedCourses={termCourses}
+              conflictReport={conflictReport}
+              onRemoveCourse={onRemoveCourse}
+              term={term}
+            />
+          ) : (
+            <section className="timetable-card term-gate-card" aria-label="Select a term">
+              <div className="term-gate-icon">
+                <CalendarDays size={30} />
+              </div>
+              <h2>Select a term to view your schedule</h2>
+              <p>Pick a semester to load your weekly plan and start adding classes.</p>
+              <TermSelect variant="block" label="" />
+            </section>
+          )}
         </section>
 
         <aside className="right-sidebar">
@@ -1831,10 +2277,24 @@ function ScheduleStatusPanel({
   totalWeeklyHours,
   schedulePersistenceState,
   onSaveSchedule,
-  onOpenPdfView
+  onOpenPdfView,
+  term,
+  scheduleManager
 }) {
   const conflictCount = conflictReport.pairs.length;
   const { isLoading, isSaving, message, error } = schedulePersistenceState || {};
+
+  const {
+    schedules = [],
+    activeSchedule = null,
+    onSelectSchedule,
+    onNewSchedule,
+    onRenameSchedule,
+    onDuplicateSchedule,
+    onDeleteSchedule
+  } = scheduleManager || {};
+
+  const hasActive = Boolean(activeSchedule?.id);
 
   return (
     <div className="sidebar-stack">
@@ -1842,13 +2302,61 @@ function ScheduleStatusPanel({
         <div className="panel-heading">
           <div>
             <p className="eyebrow">Schedule Status</p>
-            <h2>Fall 2026 Plan</h2>
+            <h2>{activeSchedule?.name || (term ? `${term} Plan` : "Schedule Plan")}</h2>
           </div>
           {conflictCount === 0 ? (
             <CheckCircle2 className="status-icon success" size={22} />
           ) : (
             <AlertTriangle className="status-icon warning" size={22} />
           )}
+        </div>
+
+        <div className="schedule-manager">
+          <div className="schedule-manager-row">
+            <select
+              className="schedule-picker"
+              value={activeSchedule?.id ?? ""}
+              onChange={(event) => onSelectSchedule?.(event.target.value)}
+              aria-label="Saved schedules for this term"
+            >
+              {!hasActive && <option value="">New (unsaved) schedule</option>}
+              {schedules.map((schedule) => (
+                <option key={schedule.generated_schedule_id} value={schedule.generated_schedule_id}>
+                  {schedule.saved_name}
+                </option>
+              ))}
+              {schedules.length === 0 && hasActive && (
+                <option value={activeSchedule.id}>{activeSchedule.name}</option>
+              )}
+            </select>
+            <button
+              type="button"
+              className="schedule-icon-button"
+              onClick={onNewSchedule}
+              title="New schedule"
+              aria-label="New schedule"
+            >
+              <FilePlus2 size={16} />
+            </button>
+          </div>
+
+          <div className="schedule-manager-actions">
+            <button type="button" onClick={onRenameSchedule} disabled={!hasActive} title="Rename">
+              <Pencil size={14} /> Rename
+            </button>
+            <button type="button" onClick={onDuplicateSchedule} disabled={!hasActive} title="Duplicate">
+              <Copy size={14} /> Duplicate
+            </button>
+            <button
+              type="button"
+              className="is-danger"
+              onClick={onDeleteSchedule}
+              disabled={!hasActive}
+              title="Delete"
+            >
+              <Trash2 size={14} /> Delete
+            </button>
+          </div>
         </div>
 
         <div className="metric-list">
@@ -1911,7 +2419,7 @@ function StatusMetric({ label, value, danger = false }) {
    Timetable Component
 ========================= */
 
-function Timetable({ selectedCourses, conflictReport, onRemoveCourse }) {
+function Timetable({ selectedCourses, conflictReport, onRemoveCourse, term }) {
   const timetableInstances = useMemo(() => {
     return getTimetableInstances(selectedCourses, conflictReport.conflictCourseIds);
   }, [selectedCourses, conflictReport.conflictCourseIds]);
@@ -1932,7 +2440,7 @@ function Timetable({ selectedCourses, conflictReport, onRemoveCourse }) {
       <div className="timetable-toolbar">
         <div>
           <p className="eyebrow">Current Semester</p>
-          <h2>Fall 2026 Weekly Timetable</h2>
+          <h2>{term ? `${term} Weekly Timetable` : "Weekly Timetable"}</h2>
         </div>
         <div className="timetable-badges">
           <span><CalendarDays size={15} /> {selectedScheduleDays}</span>
@@ -2291,6 +2799,7 @@ function AvailableCoursesPanel({ aiSelectedCourseIdSet, onAddCourse }) {
 }
 
 function ManualSectionsPanel({ selectedCourseIdSet, onAddCourse }) {
+  const { term } = useTerm();
   const [searchQuery, setSearchQuery] = useState("");
   const [campusFilter, setCampusFilter] = useState("Beirut");
   const [selectedDayFilters, setSelectedDayFilters] = useState([]);
@@ -2301,7 +2810,7 @@ function ManualSectionsPanel({ selectedCourseIdSet, onAddCourse }) {
   useEffect(() => {
     const trimmedSearch = searchQuery.trim();
 
-    if (!trimmedSearch) {
+    if (!term || !trimmedSearch) {
       setAvailableSections([]);
       setSectionErrorMessage("");
       setIsLoadingSections(false);
@@ -2317,6 +2826,7 @@ function ManualSectionsPanel({ selectedCourseIdSet, onAddCourse }) {
           search: trimmedSearch,
           days: selectedDayFilters.map((day) => DAY_SHORT_LABELS[day]).join(","),
           campus: campusFilter,
+          semester: term,
           limit: 50
         });
         setAvailableSections((Array.isArray(sections) ? sections : []).map(normalizeApiSection));
@@ -2329,7 +2839,7 @@ function ManualSectionsPanel({ selectedCourseIdSet, onAddCourse }) {
     }, 250);
 
     return () => window.clearTimeout(requestId);
-  }, [campusFilter, searchQuery, selectedDayFilters]);
+  }, [campusFilter, searchQuery, selectedDayFilters, term]);
 
   function toggleDayFilter(day) {
     setSelectedDayFilters((currentDays) => {
@@ -2361,6 +2871,10 @@ function ManualSectionsPanel({ selectedCourseIdSet, onAddCourse }) {
           placeholder="Search CRN, course code, course name, or instructor..."
         />
       </label>
+
+      <div className="manual-term-row">
+        <TermSelect variant="block" label="Term" />
+      </div>
 
       <div className="campus-priority-toggle" aria-label="Campus filter">
         {["Beirut", "Jbeil"].map((campus) => (
@@ -2402,28 +2916,35 @@ function ManualSectionsPanel({ selectedCourseIdSet, onAddCourse }) {
           );
         })}
 
-        {!searchQuery.trim() && (
+        {!term && (
+          <div className="empty-side-state">
+            <CalendarDays size={22} />
+            <p>Select a term above to search for sections.</p>
+          </div>
+        )}
+
+        {term && !searchQuery.trim() && (
           <div className="empty-side-state">
             <Search size={22} />
             <p>Search CRN, course code, course name, or instructor to view available sections.</p>
           </div>
         )}
 
-        {searchQuery.trim() && isLoadingSections && (
+        {term && searchQuery.trim() && isLoadingSections && (
           <div className="empty-side-state">
             <Search size={22} />
             <p>Loading sections...</p>
           </div>
         )}
 
-        {searchQuery.trim() && !isLoadingSections && sectionErrorMessage && (
+        {term && searchQuery.trim() && !isLoadingSections && sectionErrorMessage && (
           <div className="empty-side-state error-state">
             <AlertTriangle size={22} />
             <p>{sectionErrorMessage}</p>
           </div>
         )}
 
-        {searchQuery.trim() && !isLoadingSections && !sectionErrorMessage && availableSections.length === 0 && (
+        {term && searchQuery.trim() && !isLoadingSections && !sectionErrorMessage && availableSections.length === 0 && (
           <div className="empty-side-state">
             <Search size={22} />
             <p>No sections found.</p>

@@ -6,7 +6,8 @@ const router = express.Router();
 router.get("/now", async (req, res) => {
   try {
     const campus = String(req.query.campus || "").trim();
-    const rooms = await getFreeRoomsNow({ campus });
+    const semester = String(req.query.semester || "").trim();
+    const rooms = await getFreeRoomsNow({ campus, semester });
     res.json({ success: true, rooms });
   } catch (err) {
     console.error("Free rooms error:", err.message);

@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from "react";
-import { Search, Building2 } from "lucide-react";
+import { Search, Building2, CalendarDays } from "lucide-react";
+import TermSelect from "../components/TermSelect";
+import { useTerm } from "../context/TermContext";
 import "./FreeRooms.css";
 
 const API_BASE_URL = (import.meta.env.VITE_API_URL || "http://localhost:5000").replace(/\/$/, "");
@@ -13,6 +15,7 @@ function formatTime(date) {
 }
 
 export default function FreeRooms() {
+  const { term } = useTerm();
   const [campus, setCampus] = useState("");
   const [rooms, setRooms] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -20,11 +23,17 @@ export default function FreeRooms() {
   const [lastFetched, setLastFetched] = useState(null);
 
   async function fetchFreeRooms(selectedCampus) {
+    if (!term) {
+      setRooms(null);
+      return;
+    }
+
     setLoading(true);
     setError(null);
     try {
-      const params = selectedCampus ? `?campus=${encodeURIComponent(selectedCampus)}` : "";
-      const res = await fetch(`${API_BASE_URL}/api/free-rooms/now${params}`);
+      const params = new URLSearchParams({ semester: term });
+      if (selectedCampus) params.set("campus", selectedCampus);
+      const res = await fetch(`${API_BASE_URL}/api/free-rooms/now?${params.toString()}`);
       if (!res.ok) throw new Error("Failed to load free rooms");
       const data = await res.json();
       setRooms(data.rooms || {});
@@ -38,7 +47,7 @@ export default function FreeRooms() {
 
   useEffect(() => {
     fetchFreeRooms(campus);
-  }, [campus]);
+  }, [campus, term]);
 
   const buildings = rooms ? Object.keys(rooms) : [];
   const totalRooms = rooms ? Object.values(rooms).reduce((s, r) => s + r.length, 0) : 0;
@@ -58,26 +67,40 @@ export default function FreeRooms() {
         </p>
       </div>
 
-      <div className="fr-campus-tabs">
-        {["", "Beirut", "Jbeil"].map((c) => (
+      <div className="fr-controls">
+        <div className="fr-term-select">
+          <TermSelect variant="block" label="Term" />
+        </div>
+
+        <div className="fr-campus-tabs">
+          {["", "Beirut", "Jbeil"].map((c) => (
+            <button
+              key={c || "all"}
+              className={`fr-tab${campus === c ? " active" : ""}`}
+              onClick={() => setCampus(c)}
+              disabled={!term}
+            >
+              {c || "All Campuses"}
+            </button>
+          ))}
           <button
-            key={c || "all"}
-            className={`fr-tab${campus === c ? " active" : ""}`}
-            onClick={() => setCampus(c)}
+            className="fr-refresh"
+            onClick={() => fetchFreeRooms(campus)}
+            disabled={loading || !term}
           >
-            {c || "All Campuses"}
+            {loading ? "Loading..." : "Refresh"}
           </button>
-        ))}
-        <button
-          className="fr-refresh"
-          onClick={() => fetchFreeRooms(campus)}
-          disabled={loading}
-        >
-          {loading ? "Loading..." : "Refresh"}
-        </button>
+        </div>
       </div>
 
-      {error && <p className="fr-error">{error}</p>}
+      {!term && (
+        <div className="fr-empty fr-term-gate">
+          <CalendarDays size={26} />
+          <p>Select a term to find available rooms.</p>
+        </div>
+      )}
+
+      {term && error && <p className="fr-error">{error}</p>}
 
       {!loading && rooms && totalRooms === 0 && (
         <div className="fr-empty">No free rooms found for this time.</div>

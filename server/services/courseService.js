@@ -258,10 +258,11 @@ export function normalizeCourseCatalogRow(row) {
   };
 }
 
-export async function getSections({ search = "", days = [], campus = "", limit = 50 } = {}) {
+export async function getSections({ search = "", days = [], campus = "", semester = "", limit = 50 } = {}) {
   const filters = [];
   const values = [];
   const trimmedSearch = String(search || "").trim();
+  const trimmedSemester = String(semester || "").trim();
   const normalizedCampus = normalizeCampus(campus);
   const databaseCampus = campusToDatabaseValue(normalizedCampus);
   const selectedDays = days.flatMap(normalizeDays);
@@ -289,6 +290,11 @@ export async function getSections({ search = "", days = [], campus = "", limit =
   if (databaseCampus) {
     values.push(databaseCampus);
     filters.push(`cs.campus = $${values.length}`);
+  }
+
+  if (trimmedSemester) {
+    values.push(trimmedSemester);
+    filters.push(`TRIM(cs.semester) = $${values.length}`);
   }
 
   const whereClause = filters.length > 0 ? `WHERE ${filters.join(" AND ")}` : "";
@@ -577,6 +583,40 @@ export async function getCourseCatalog({ search = "", campus = "", limit = 100 }
   );
 
   return result.rows.map(normalizeCourseCatalogRow);
+}
+
+const SEASON_RANK = { spring: 1, summer: 2, fall: 3, "academic year": 4 };
+
+function getSeasonRank(term) {
+  const lower = String(term || "").toLowerCase();
+  const match = Object.keys(SEASON_RANK).find((season) => lower.includes(season));
+  return match ? SEASON_RANK[match] : 0;
+}
+
+function sortTermsNewestFirst(terms) {
+  return [...terms].sort((firstTerm, secondTerm) => {
+    const firstYear = Number((String(firstTerm).match(/\d{4}/) || [0])[0]);
+    const secondYear = Number((String(secondTerm).match(/\d{4}/) || [0])[0]);
+
+    if (firstYear !== secondYear) {
+      return secondYear - firstYear;
+    }
+
+    return getSeasonRank(secondTerm) - getSeasonRank(firstTerm);
+  });
+}
+
+export async function getAvailableTerms() {
+  const result = await pool.query(
+    `
+      SELECT DISTINCT TRIM(semester) AS semester
+      FROM course_sections
+      WHERE semester IS NOT NULL AND TRIM(semester) <> ''
+    `
+  );
+
+  const terms = result.rows.map((row) => row.semester).filter(Boolean);
+  return sortTermsNewestFirst(terms);
 }
 
 export async function getCourseHealth() {

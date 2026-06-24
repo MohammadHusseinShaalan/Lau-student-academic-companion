@@ -6,7 +6,8 @@ const router = express.Router();
 router.get("/buildings", async (req, res) => {
   try {
     const campus = String(req.query.campus || "").trim();
-    const buildings = await getBuildings(campus);
+    const semester = String(req.query.semester || "").trim();
+    const buildings = await getBuildings(campus, semester);
     res.json({ success: true, buildings });
   } catch (err) {
     console.error("Buildings error:", err.message);
@@ -20,7 +21,8 @@ router.get("/sections", async (req, res) => {
     if (!building) {
       return res.status(400).json({ success: false, message: "building is required." });
     }
-    const sections = await getBuildingSections(building);
+    const semester = String(req.query.semester || "").trim();
+    const sections = await getBuildingSections(building, semester);
     res.json({ success: true, sections });
   } catch (err) {
     console.error("Classroom sections error:", err.message);

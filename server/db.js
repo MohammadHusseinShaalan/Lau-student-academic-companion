@@ -67,6 +67,7 @@ export async function initializeDatabase() {
     CREATE TABLE IF NOT EXISTS generated_schedules (
       generated_schedule_id SERIAL PRIMARY KEY,
       email TEXT NOT NULL,
+      term TEXT,
       score NUMERIC,
       total_credits_of_schedule NUMERIC DEFAULT 0,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -86,7 +87,30 @@ export async function initializeDatabase() {
   await pool.query("ALTER TABLE generated_schedules ADD COLUMN IF NOT EXISTS total_credits_of_schedule NUMERIC DEFAULT 0;");
   await pool.query("ALTER TABLE generated_schedules ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;");
   await pool.query("ALTER TABLE generated_schedules ADD COLUMN IF NOT EXISTS saved_name TEXT;");
+
+  // --- Per-term schedules migration ---
+  // Each (email, term, saved_name) is one schedule. Add the term column, then
+  // drop legacy rows that predate it (term IS NULL = old combined-all-terms
+  // schedules). This DELETE is idempotent: new rows always have a term, so it
+  // only ever removes the stale pre-migration rows, never live data.
+  await pool.query("ALTER TABLE generated_schedules ADD COLUMN IF NOT EXISTS term TEXT;");
+  await pool.query(`
+    DELETE FROM generated_schedule_items
+    WHERE generated_schedule_id IN (
+      SELECT generated_schedule_id FROM generated_schedules WHERE term IS NULL
+    );
+  `);
+  await pool.query("DELETE FROM generated_schedules WHERE term IS NULL;");
+  await pool.query(
+    "UPDATE generated_schedules SET saved_name = 'My Schedule' WHERE saved_name IS NULL OR TRIM(saved_name) = '';"
+  );
+  await pool.query("ALTER TABLE generated_schedules ALTER COLUMN term SET NOT NULL;");
+  await pool.query("ALTER TABLE generated_schedules ALTER COLUMN saved_name SET NOT NULL;");
+
   await pool.query("CREATE INDEX IF NOT EXISTS generated_schedules_email_idx ON generated_schedules (email);");
+  await pool.query(
+    "CREATE UNIQUE INDEX IF NOT EXISTS generated_schedules_email_term_name_idx ON generated_schedules (email, term, saved_name);"
+  );
   await pool.query("CREATE INDEX IF NOT EXISTS generated_schedule_items_schedule_idx ON generated_schedule_items (generated_schedule_id);");
   await pool.query("CREATE INDEX IF NOT EXISTS generated_schedule_items_crn_idx ON generated_schedule_items (crn);");
 

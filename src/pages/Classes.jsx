@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
-import { ChevronDown, ChevronLeft } from "lucide-react";
+import { ChevronDown, ChevronLeft, CalendarDays } from "lucide-react";
+import TermSelect from "../components/TermSelect";
+import { useTerm } from "../context/TermContext";
 import "./Classes.css";
 
 const API_BASE_URL = (import.meta.env.VITE_API_URL || "http://localhost:5000").replace(/\/$/, "");
@@ -68,6 +70,7 @@ function getRoomAvailability(roomSections) {
 }
 
 export default function Classes() {
+  const { term } = useTerm();
   const [view, setView] = useState("select");
   const [selectedCampus, setSelectedCampus] = useState("");
   const [buildings, setBuildings] = useState([]);
@@ -99,11 +102,15 @@ export default function Classes() {
   });
 
   useEffect(() => {
-    fetchBuildings(selectedCampus);
     setSelectedBuilding("");
     setSelectedRoom("");
     setBuildingSections([]);
-  }, [selectedCampus]);
+    if (!term) {
+      setBuildings([]);
+      return;
+    }
+    fetchBuildings(selectedCampus);
+  }, [selectedCampus, term]);
 
   useEffect(() => {
     if (!selectedBuilding) return;
@@ -126,8 +133,9 @@ export default function Classes() {
     setLoadingBuildings(true);
     setError(null);
     try {
-      const params = campus ? `?campus=${encodeURIComponent(campus)}` : "";
-      const res = await fetch(`${API_BASE_URL}/api/classrooms/buildings${params}`);
+      const params = new URLSearchParams({ semester: term });
+      if (campus) params.set("campus", campus);
+      const res = await fetch(`${API_BASE_URL}/api/classrooms/buildings?${params.toString()}`);
       if (!res.ok) throw new Error("Failed to load buildings");
       const data = await res.json();
       setBuildings(data.buildings || []);
@@ -142,7 +150,8 @@ export default function Classes() {
     setLoadingSections(true);
     setError(null);
     try {
-      const res = await fetch(`${API_BASE_URL}/api/classrooms/sections?building=${encodeURIComponent(building)}`);
+      const params = new URLSearchParams({ building, semester: term });
+      const res = await fetch(`${API_BASE_URL}/api/classrooms/sections?${params.toString()}`);
       if (!res.ok) throw new Error("Failed to load sections");
       const data = await res.json();
       setBuildingSections(data.sections || []);
@@ -228,17 +237,30 @@ export default function Classes() {
 
         {error && <p className="selector-error">{error}</p>}
 
+        <div className="field-group">
+          <label className="field-label">Term</label>
+          <TermSelect variant="block" label="" />
+        </div>
+
         <div className="campus-tabs">
           {["", "Beirut", "Jbeil"].map((c) => (
             <button
               key={c || "all"}
               className={`campus-tab${selectedCampus === c ? " active" : ""}`}
               onClick={() => setSelectedCampus(c)}
+              disabled={!term}
             >
               {c || "All Campuses"}
             </button>
           ))}
         </div>
+
+        {!term && (
+          <div className="selector-hint">
+            <CalendarDays size={18} />
+            <span>Select a term to choose a classroom.</span>
+          </div>
+        )}
 
         <div className="field-group">
           <label className="field-label">Building</label>
@@ -246,9 +268,9 @@ export default function Classes() {
             className="field-select"
             value={selectedBuilding}
             onChange={(e) => setSelectedBuilding(e.target.value)}
-            disabled={loadingBuildings}
+            disabled={loadingBuildings || !term}
           >
-            <option value="">{loadingBuildings ? "Loading..." : "Select Building"}</option>
+            <option value="">{!term ? "Select a term first" : loadingBuildings ? "Loading..." : "Select Building"}</option>
             {buildings.map((b) => <option key={b} value={b}>{b}</option>)}
           </select>
         </div>

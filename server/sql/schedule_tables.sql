@@ -17,10 +17,11 @@
 CREATE TABLE "generated_schedules" (
     "generated_schedule_id"     INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     "email"                     VARCHAR(255) NOT NULL,
+    "term"                      VARCHAR(255) NOT NULL,
+    "saved_name"                VARCHAR(255) NOT NULL,
     "score"                     NUMERIC(6,2) NULL DEFAULT NULL,
     "total_credits_of_schedule" NUMERIC      NOT NULL DEFAULT 0,
     "created_at"                TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "saved_name"                VARCHAR(255) NULL DEFAULT NULL,
     CONSTRAINT "fk_schedules_user"
         FOREIGN KEY ("email") REFERENCES "users" ("email")
         ON UPDATE CASCADE ON DELETE CASCADE,
@@ -29,6 +30,11 @@ CREATE TABLE "generated_schedules" (
 );
 
 CREATE INDEX "generated_schedules_email_idx" ON "generated_schedules" ("email");
+
+-- One schedule per (user, term, name). Each term holds its own set of named
+-- schedules, and a name is unique within a term so saving by name upserts.
+CREATE UNIQUE INDEX "generated_schedules_email_term_name_idx"
+    ON "generated_schedules" ("email", "term", "saved_name");
 
 CREATE TABLE "generated_schedule_items" (
     "generated_schedule_id" INTEGER NOT NULL,
@@ -56,6 +62,22 @@ CREATE INDEX "generated_schedule_items_crn_idx" ON "generated_schedule_items" ("
 -- Option B: migrate an EXISTING database in place (safe to run repeatedly)
 -- Run these instead of Option A if the tables already exist.
 -- =====================================================================================
+
+-- 0. Per-term schedules: add the term column, drop legacy rows that predate it
+--    (term IS NULL = old combined-all-terms schedules), enforce NOT NULL, and add
+--    the (email, term, saved_name) unique index that the save upsert targets.
+ALTER TABLE "generated_schedules" ADD COLUMN IF NOT EXISTS "term" VARCHAR(255);
+DELETE FROM "generated_schedule_items"
+    WHERE "generated_schedule_id" IN (
+        SELECT "generated_schedule_id" FROM "generated_schedules" WHERE "term" IS NULL
+    );
+DELETE FROM "generated_schedules" WHERE "term" IS NULL;
+UPDATE "generated_schedules" SET "saved_name" = 'My Schedule'
+    WHERE "saved_name" IS NULL OR TRIM("saved_name") = '';
+ALTER TABLE "generated_schedules" ALTER COLUMN "term" SET NOT NULL;
+ALTER TABLE "generated_schedules" ALTER COLUMN "saved_name" SET NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS "generated_schedules_email_term_name_idx"
+    ON "generated_schedules" ("email", "term", "saved_name");
 
 -- 1. Drop the unused duplicate credit column (if present).
 ALTER TABLE "generated_schedules" DROP COLUMN IF EXISTS "total_credits";

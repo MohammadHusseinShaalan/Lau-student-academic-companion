@@ -42,11 +42,35 @@
   text-align: center;
 }
 
+.selector-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0 0 20px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  color: #0369a1;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.selector-hint svg {
+  flex-shrink: 0;
+}
+
 /* Campus tabs */
 .campus-tabs {
   display: flex;
   gap: 8px;
   margin-bottom: 24px;
+}
+
+.campus-tab:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .campus-tab {
