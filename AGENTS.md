@@ -2,24 +2,27 @@
 
 ## Project Purpose
 
-This repository implements an academic course chatbot. The stable capability is semantic course discovery over `lau_catalog_rag.json`. The file is embedded into Chroma Cloud collection `course_embeddings` using Qwen `text-embedding-v4` at 2048 dimensions, then reranked with Qwen `qwen3-rerank`.
+This repository implements an academic course chatbot and scheduling UI. The stable capability is semantic course discovery over `lau_catalog_rag.json`. The file is embedded into Chroma Cloud collection `course_embeddings` using Qwen `text-embedding-v4` at 2048 dimensions, then reranked with Qwen `qwen3-rerank`.
 
-Gemini 2.5 Flash is reserved for LangChain agent reasoning, schedule-request handling, and natural-language explanations. Do not use Gemini for embeddings or rerank in the current architecture.
+Groq `meta-llama/llama-4-scout-17b-16e-instruct` (via `GROQ_API_KEY`) is used for LangChain agent reasoning and natural-language explanations. Do not use the LLM for embeddings or rerank in the current architecture.
 
-Scheduling is being redesigned. Course descriptions come from the vector DB, but sections, timings, credits, and prerequisites should come from a future relational database. Chroma is not the source of truth for hard schedule constraints.
+**Automatic schedule generation was removed.** The agent must not generate, build, or optimize schedules. A **university rule helper** feature will replace it; when implemented, its tool belongs in `app/agent/tools.py` next to the existing tools. The agent keeps: course search, course descriptions, real section lookup, and conflict checking.
+
+Course descriptions come from the vector DB; sections, timings, credits, and campuses come from the Node/PostgreSQL API. Chroma is not the source of truth for section data.
 
 ## Project Structure
 
 Application code lives in `app/`:
 
-* `app/api/`: FastAPI endpoints.
-* `app/agent/`: LangChain agent, chatbot memory, preferences, and tools.
-* `app/llm/`: Gemini client and explanation helper.
+* `app/api/`: FastAPI endpoints (`/`, `/search-courses`, `/chat`).
+* `app/agent/`: LangChain agent, chatbot memory, and tools.
+* `app/llm/`: Groq client.
 * `app/models/`: Pydantic request and response models.
 * `app/rag/`: Chroma access, catalog ingestion, Qwen embeddings, Qwen rerank, and retrieval.
-* `app/scheduler/`: deterministic scheduling constraints and optimizer.
+* `app/scheduler/`: day/time parsing and deterministic conflict-check utilities (`constraints.py`).
+* `app/dataExtraction/`: Playwright scrapers that fill PostgreSQL (require `DATABASE_URL`).
 
-Scripts live in `scripts/`. Use `scripts/ingest_courses.py` for vector ingestion and `scripts/chat_terminal.py` for terminal chatbot testing. The legacy `src/` scaffold is obsolete; add new code under `app/`.
+The Node/Express API lives in `server/`; the React (Vite) frontend lives in `src/` — `src/` is the **active** frontend, not legacy. Scripts live in `scripts/`: `ingest_courses.py` for vector ingestion and `chat_terminal.py` for terminal chatbot testing.
 
 ## RAG Pipeline
 
@@ -48,25 +51,16 @@ Rerank is mandatory. Returned courses may include `rerank_score`, `vector_releva
 
 ## Chatbot and Memory
 
-`POST /chat` is only for course discovery by name/description. It bypasses Gemini for speed and uses direct RAG plus deterministic formatting. Do not add schedule-only fields such as `max_credits` or `completed_courses` to `ChatRequest`.
+`POST /chat` handles course discovery, descriptions, section lookup, and conflict checking. Do not add schedule-only fields such as `max_credits` or `completed_courses` to `ChatRequest`.
 
-Schedule-like prompts are detected in `app/agent/langchain_agent.py` and routed through LangChain. Current tools are in `app/agent/tools.py`:
+The agent in `app/agent/langchain_agent.py` tries the LangChain tool-choice path first and falls back to deterministic routing when the LLM fails. Current tools in `app/agent/tools.py`:
 
 * `course_search_tool`
-* `schedule_generator_tool`
+* `course_description_tool`
+* `section_lookup_tool`
 * `conflict_checker_tool`
 
-Session memory is temporary and in-process. `AcademicAgent` keeps recent turns for conversational continuity. Terminal memory lasts until `scripts/chat_terminal.py` exits. API memory is keyed by `ChatRequest.session_id` and is lost when FastAPI restarts. Use `/history` and `/reset` in terminal chat.
-
-## LangChain Workflow
-
-LangChain uses Gemini 2.5 Flash with the tool list above. The LLM may interpret user intent and choose tools, but deterministic Python must enforce constraints. If the agent fails, schedule requests fall back to direct retrieval plus deterministic scheduling.
-
-Schedule generation belongs in `POST /generate-schedule` and the schedule agent/tools. Credit handling is centralized in `app/agent/preferences.py`. If the student states a target such as `15 credits`, use that value. Otherwise default to 18 credits. Do not hard-code credit defaults elsewhere.
-
-## Scheduling Constraints
-
-Current deterministic scheduling code is in `app/scheduler/`. It enforces max credits, no time conflicts, day overlap detection, one section per course, and prerequisite checks when prerequisite data is available. This module must eventually consume relational DB records for sections, timings, credits, and prerequisites.
+Session memory is temporary and in-process. `AcademicAgent` keeps recent turns for conversational continuity. Terminal memory lasts until `scripts/chat_terminal.py` exits. API memory is keyed by `ChatRequest.session_id`, capped at 200 LRU sessions, and lost when FastAPI restarts. Use `/history` and `/reset` in terminal chat.
 
 ## Commands
 
@@ -90,9 +84,20 @@ Run terminal chat:
 .\.venv\Scripts\python.exe -B scripts\chat_terminal.py
 ```
 
+Node server and frontend:
+
+```powershell
+npm install
+npm run dev:full
+```
+
 ## Testing and Verification
 
-No full test suite exists yet. Add tests under `tests/` using `pytest` naming: `test_*.py` and `test_*`.
+Add tests under `tests/` using `pytest` naming: `test_*.py` and `test_*`. Run them with:
+
+```powershell
+.\.venv\Scripts\python.exe -B -m pytest tests
+```
 
 Before handoff, run targeted syntax checks:
 
@@ -111,8 +116,8 @@ Expected collection count is currently `2442`.
 
 ## Coding, PR, and Security Rules
 
-Use Python type hints, four-space indentation, `snake_case` for functions/modules, and `PascalCase` for classes and Pydantic models. Keep RAG changes in `app/rag`, agent/tool changes in `app/agent`, and scheduling constraints in `app/scheduler`.
+Use Python type hints, four-space indentation, `snake_case` for functions/modules, and `PascalCase` for classes and Pydantic models. Keep RAG changes in `app/rag`, agent/tool changes in `app/agent`, and conflict-check utilities in `app/scheduler`.
 
 Use short descriptive commit messages, e.g. `RAG and reranker updates`. PRs should summarize changed modules, verification commands, and environment changes.
 
-Never commit `.env`, API keys, `__pycache__`, `.venv`, or generated local artifacts. Keep `.env.example` updated with variable names only.
+Never commit `.env`, API keys, database credentials, `__pycache__`, `.venv`, or generated local artifacts. `.env` is gitignored; keep `.env.example` updated with variable names only. Database access in scripts must come from `DATABASE_URL`, never hard-coded credentials.

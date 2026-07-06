@@ -136,10 +136,10 @@ def time_conflict(left_start: Any, left_end: Any, right_start: Any, right_end: A
     ls = parse_time_value(left_start)
     le = parse_time_value(left_end)
     rs = parse_time_value(right_start)
-    re = parse_time_value(right_end)
-    if not all((ls, le, rs, re)):
+    rend = parse_time_value(right_end)
+    if not all((ls, le, rs, rend)):
         return False
-    return ls < re and rs < le
+    return ls < rend and rs < le
 
 
 def sections_conflict(left: dict[str, Any], right: dict[str, Any]) -> bool:

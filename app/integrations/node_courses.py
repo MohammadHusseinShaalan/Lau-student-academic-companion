@@ -18,7 +18,7 @@ def extract_course_codes(text: str) -> list[str]:
     seen = set()
     codes: list[str] = []
     for match in COURSE_CODE_RE.findall(text or ""):
-        code = re.sub(r"\s+", " ", match.upper()).strip()
+        code = _format_course_code(match)
         key = re.sub(r"\s+", "", code)
         if key not in seen:
             seen.add(key)

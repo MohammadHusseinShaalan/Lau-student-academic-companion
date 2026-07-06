@@ -9,7 +9,7 @@ from app.config import settings
 
 app = FastAPI(
     title="LLM-Based Course Scheduler",
-    description="RAG-powered academic course discovery and deterministic schedule generation.",
+    description="RAG-powered academic course discovery, section lookup, and conflict checking.",
     version="1.0.0",
 )
 app.add_middleware(

@@ -1,42 +1,45 @@
 # LLM-Based-Course-Scheduler
 
-AI academic assistant for course discovery and schedule planning.
+AI academic assistant for course discovery, section lookup, and conflict checking, plus a React scheduling UI backed by a Node/PostgreSQL API.
+
+> **Note:** Automatic schedule generation by the agent has been removed. It will be replaced by a **university rule helper** feature. The agent keeps course search, course descriptions, real section lookup, and conflict checking.
 
 ## Current Architecture
-
-The project now separates semantic course discovery from schedule construction.
 
 * **Vector DB / RAG:** `lau_catalog_rag.json` is embedded into Chroma Cloud collection `course_embeddings`. It is used for course-name and course-description search.
 * **Embeddings:** Qwen `text-embedding-v4` at 2048 dimensions.
 * **Reranking:** Qwen `qwen3-rerank` reranks Chroma candidates and returns the best courses.
-* **LLM agent:** Gemini 2.5 Flash is used for LangChain agent reasoning, schedule-request handling, and explanation.
-* **Scheduling data:** timings, sections, credits, and prerequisites should come from a relational database later. The vector DB should not be treated as the source of truth for schedule constraints.
+* **LLM agent:** Groq `meta-llama/llama-4-scout-17b-16e-instruct` powers LangChain agent reasoning and explanations (`GROQ_API_KEY`).
+* **Section data:** timings, sections, credits, and campuses come from the Node/PostgreSQL API (`/api/courses/sections/*`). The vector DB is not the source of truth for section data.
+* **Frontend:** the React app in `src/` (Vite) with schedule building, classes, free rooms, and the AI chat workspace.
+* **Node server:** `server/` (Express + PostgreSQL) for auth, courses, schedules, classrooms, free rooms, and data extraction.
 
 ## Project Structure
 
 ```text
 LLM-Based-Course-Scheduler/
-|-- app/
+|-- app/                  # Python FastAPI service
 |   |-- api/              # FastAPI routes
 |   |-- agent/            # LangChain agent and tools
-|   |-- llm/              # Gemini client
+|   |-- llm/              # Groq client
 |   |-- models/           # Pydantic request/response models
 |   |-- rag/              # Chroma, Qwen embeddings, rerank, retrieval, ingestion
-|   |-- scheduler/        # deterministic schedule constraints and optimizer
+|   |-- scheduler/        # day/time parsing and conflict-check utilities
+|   |-- dataExtraction/   # Playwright scrapers that fill PostgreSQL
 |   |-- config.py
 |   `-- main.py
+|-- server/               # Node/Express API (auth, courses, schedules, rooms)
+|-- src/                  # React frontend (Vite)
 |-- scripts/
 |   |-- ingest_courses.py
-|   |-- chat_terminal.py
-|   `-- migrate_to_chroma_cloud.py
+|   `-- chat_terminal.py
+|-- register/             # Local auto-registration helper (Playwright)
 |-- tests/
 |-- lau_catalog_rag.json  # active catalog source for RAG
 |-- .env.example
 |-- requirements.txt
 `-- README.md
 ```
-
-The older `src/` directory is legacy scaffold and should not receive new application code.
 
 ## Setup
 
@@ -53,24 +56,9 @@ Install dependencies:
 pip install -r requirements.txt
 ```
 
-Create `.env` from `.env.example`:
+Create `.env` from `.env.example` and fill in your keys (`GROQ_API_KEY`, `QWEN_API_KEY`, Chroma credentials, `DATABASE_URL`).
 
-```env
-GEMINI_API_KEY=
-QWEN_API_KEY=
-QWEN_BASE_URL=https://dashscope-intl.aliyuncs.com/compatible-mode/v1
-QWEN_EMBEDDING_MODEL=text-embedding-v4
-QWEN_EMBEDDING_DIMENSION=2048
-QWEN_RERANK_BASE_URL=https://dashscope-intl.aliyuncs.com/compatible-api/v1
-QWEN_RERANK_MODEL=qwen3-rerank
-CHROMA_API_KEY=
-CHROMA_TENANT=
-CHROMA_DATABASE=
-CHROMA_HOST=api.trychroma.com
-CHROMA_COLLECTION=course_embeddings
-```
-
-Keep `.env` private. Do not commit API keys.
+Keep `.env` private. It is gitignored — never commit API keys. If a key was ever committed, rotate it.
 
 ## Chroma Ingestion
 
@@ -96,8 +84,6 @@ The batch size is `10` because Qwen embeddings accept up to 10 texts per request
 
 ## Retrieval Pipeline
 
-For course-description search:
-
 ```text
 User query
 -> Qwen query embedding
@@ -108,8 +94,6 @@ User query
 ```
 
 Returned results include `rerank_score`, `vector_relevance_score`, and `vector_rank`.
-
-Simple course-search prompts bypass the Gemini agent for speed and use this direct RAG path.
 
 ## Terminal Chat
 
@@ -125,7 +109,7 @@ Start interactive chat:
 .\.venv\Scripts\python.exe -B scripts\chat_terminal.py
 ```
 
-Simple search prompts return a deterministic reranked list. Schedule-like prompts still use the agent path. Interactive terminal sessions keep temporary in-memory chat history until the process exits. Use `/history` to inspect memory and `/reset` to clear it.
+Interactive terminal sessions keep temporary in-memory chat history until the process exits. Use `/history` to inspect memory and `/reset` to clear it.
 
 ## Run FastAPI
 
@@ -158,7 +142,7 @@ Searches catalog descriptions through Qwen + Chroma + rerank.
 
 ### `POST /chat`
 
-Searches for relevant courses by name and description using direct RAG. Use this endpoint for chatbot course discovery, not schedule generation.
+Conversational endpoint for course discovery, course descriptions, section lookup, and conflict checking.
 
 ```json
 {
@@ -168,13 +152,9 @@ Searches for relevant courses by name and description using direct RAG. Use this
 }
 ```
 
-`session_id` stores temporary in-process memory for that chat session. Memory is lost when the API process stops.
+`session_id` stores temporary in-process memory for that chat session. Memory is lost when the API process stops. The API keeps at most 200 active sessions and evicts the least recently used.
 
-### `POST /generate-schedule`
-
-Current deterministic scheduler endpoint. This will need to be adapted once the relational DB is added for sections, timings, credits, and prerequisites.
-
-Use this endpoint when the user asks to generate a schedule. If the student states a credit target in the query, for example "I want 15 credits", that value overrides `max_credits`. If no credit target is stated, the default is 18 credits.
+> `POST /generate-schedule` was removed together with the agent's automatic schedule generation.
 
 ## LangChain Agent
 
@@ -182,15 +162,33 @@ The agent is in `app/agent/langchain_agent.py`; tools are in `app/agent/tools.py
 
 Current tools:
 
-* `course_search_tool`
-* `schedule_generator_tool`
-* `conflict_checker_tool`
+* `course_search_tool` — semantic RAG search over the catalog
+* `course_description_tool` — exact catalog descriptions by course code
+* `section_lookup_tool` — real offered sections from the Node/PostgreSQL API
+* `conflict_checker_tool` — day/time conflict check for selected sections
 
-Gemini handles agent reasoning and explanation. Hard scheduling constraints should remain deterministic and should use relational DB data once available.
+Groq Llama 4 Scout handles agent reasoning and explanation. If the LLM is unavailable, the agent falls back to deterministic routing (search / description / section lookup). The planned **university rule helper** tool will be registered in `app/agent/tools.py`.
+
+## Node Server and Frontend
+
+```powershell
+npm install
+npm run dev:full   # starts the Node API and the Vite dev server together
+```
+
+Or separately: `npm run server` and `npm run dev`.
+
+The optional built-in admin login is controlled by `ADMIN_EMAIL` / `ADMIN_PASSWORD` in `.env`; leave them empty to disable it.
 
 ## Testing and Verification
 
-There is no full test suite yet. Use syntax checks before changes:
+Run the unit tests:
+
+```powershell
+.\.venv\Scripts\python.exe -B -m pytest tests
+```
+
+Targeted syntax checks:
 
 ```powershell
 .\.venv\Scripts\python.exe -B -m py_compile app\rag\retriever.py scripts\chat_terminal.py
@@ -207,23 +205,4 @@ Expected collection:
 ```text
 course_embeddings
 2442
-```
-## Installation
-
-1. Clone the repository
-
-```bash
-git clone <repo-link>
-```
-
-2. Install dependencies
-
-```bash
-npm install
-```
-
-3. Start the development server
-
-```bash
-npm start
 ```

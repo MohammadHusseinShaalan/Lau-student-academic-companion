@@ -4,20 +4,10 @@ import { pool } from "../db.js";
 
 const router = express.Router();
 const PASSWORD_SALT_ROUNDS = 12;
-const ADMIN_EMAIL = "admin@university.edu";
-const ADMIN_PASSWORD = "admin123";
 
-// // Temporary dummy account used while the database is unavailable.
-// // Lets you log in with admin@gmail.com / 123 without touching Postgres.
-// // The user object matches the shape produced by formatUser() below
-// // (id, email, username), which is what the frontend expects.
-// const DUMMY_EMAIL = "admin@gmail.com";
-// const DUMMY_PASSWORD = "123";
-// const DUMMY_USER = {
-//   id: 0,
-//   email: DUMMY_EMAIL,
-//   username: "admin"
-// };
+// Admin login is only enabled when both variables are set in .env.
+const ADMIN_EMAIL = String(process.env.ADMIN_EMAIL || "").trim().toLowerCase();
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";
 
 function formatUser(row) {
   return {
@@ -87,9 +77,7 @@ router.post("/login", async (request, response) => {
   const email = normalizeEmail(request.body.email);
   const password = String(request.body.password || "");
 
-  console.log("LOGIN RECEIVED:", email, password);
-
-  if (email === ADMIN_EMAIL && password === ADMIN_PASSWORD) {
+  if (ADMIN_EMAIL && ADMIN_PASSWORD && email === ADMIN_EMAIL && password === ADMIN_PASSWORD) {
     return response.json({
       success: true,
       message: "Admin login successful",

@@ -2,9 +2,13 @@ import os
 import re
 import sys
 from datetime import datetime
+from pathlib import Path
 
 import psycopg
+from dotenv import load_dotenv
 from playwright.sync_api import sync_playwright
+
+load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
 # Term code can be supplied as the first CLI argument (e.g. `python scrape_to_db_new.py 202720`)
 # or via the TERM_CODE environment variable. Falls back to a default for manual runs.
@@ -14,17 +18,13 @@ CAMPUS_MAP = {
     "byblos campus": 2,
 }
 
-dbconfig = {
-    "host": "ep-weathered-surf-ai4g76kq-pooler.c-4.us-east-1.aws.neon.tech",
-    "user": "neondb_owner",
-    "port": 5432,
-    "password": "npg_qYS7FWDQJvN0",
-    "dbname": "neondb",
-    "sslmode": "require",
-}
+DATABASE_URL = os.environ.get("DATABASE_URL", "")
+if not DATABASE_URL:
+    print("DATABASE_URL is required. Set it in .env or the environment before running this script.")
+    raise SystemExit(1)
 
 try:
-    test_connection = psycopg.connect(**dbconfig)
+    test_connection = psycopg.connect(DATABASE_URL)
     test_connection.close()
     print("Database connection verified successfully")
 except psycopg.Error as err:
@@ -32,7 +32,7 @@ except psycopg.Error as err:
     raise SystemExit(1)
 
 def get_connection():
-    return psycopg.connect(**dbconfig)
+    return psycopg.connect(DATABASE_URL)
 
 def parse_course_name(course_name):
     parts = [part.strip() for part in course_name.split(" - ")]

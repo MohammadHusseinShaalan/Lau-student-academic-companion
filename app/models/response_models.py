@@ -31,14 +31,6 @@ class SearchCoursesResponse(BaseModel):
     results: list[CourseResult]
 
 
-class ScheduleResponse(BaseModel):
-    selected_courses: list[dict[str, Any]]
-    total_credits: float
-    explanation: str
-    alternative_schedules: list[dict[str, Any]]
-    rejected_conflicts: list[dict[str, Any]]
-
-
 class ChatResponse(BaseModel):
     response: str
     data: dict[str, Any] | None = None

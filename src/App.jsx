@@ -83,8 +83,6 @@ const COURSE_COLORS = {
 
 const API_BASE_URL = (import.meta.env.VITE_API_URL || "http://localhost:5000").replace(/\/$/, "");
 const LLM_API_BASE_URL = (import.meta.env.VITE_LLM_API_URL || "http://localhost:8000").replace(/\/$/, "");
-const COURSE_DISCOVERY_RE = /\b(courses?|classes?|catalog|subjects?|description|describe|described|details?|summary|related|about|cover(?:s|ing)?|teach(?:es|ing)?|learn|find|search|recommend|suggest|show|list|what|tell)\b/i;
-const SCHEDULE_TOOL_RE = /\b(schedule|timetable|plan|semester|credits?|conflicts?|overlap|optimi[sz]e|generate|build|create|make|add|append|include|remove|drop|delete|avoid|morning|afternoon|evening|free\s+day|no\s+class|monday|tuesday|wednesday|thursday|friday)\b/i;
 
 async function getApiData(path, queryParams = {}) {
   const url = new URL(`${API_BASE_URL}${path}`);
@@ -200,16 +198,6 @@ async function postLlmRequest(path, payload) {
   }
 
   return data;
-}
-
-function shouldUseCourseSearchTool(message) {
-  const text = String(message || "").trim();
-  return COURSE_DISCOVERY_RE.test(text) && !SCHEDULE_TOOL_RE.test(text);
-}
-
-function shouldGenerateSchedule(message) {
-  const text = String(message || "").trim();
-  return SCHEDULE_TOOL_RE.test(text);
 }
 
 function parseTimeParts(time) {
@@ -1101,7 +1089,7 @@ const initialAiMessages = [
   {
     id: "assistant-welcome",
     role: "assistant",
-    text: "Hi, tell me your credit target, preferred days, or scheduling constraints and I will suggest a clean Fall 2026 plan."
+    text: "Hi! Ask me about courses: search by topic, get course descriptions, see real offered sections and instructors, or check your selected sections for conflicts."
   }
 ];
 
@@ -1405,15 +1393,6 @@ setAuthSuccessMessage("");
     setSelectedScheduleCourses((currentCourses) => currentCourses.filter((course) => course.id !== courseId));
   }
 
-  function handleApplyAiSchedule(courses) {
-    clearSchedulePersistenceMessage();
-    // Stamp the current term so the AI plan shows under the active term's timetable.
-    const stampedCourses = term ? courses.map((course) => ({ ...course, semester: term })) : courses;
-    setSelectedScheduleCourses(stampedCourses);
-    setActiveSchedule(null); // AI result is a fresh draft until the user names + saves it
-    setActiveView("dashboard");
-  }
-
   function setScheduleError(messageText) {
     setSchedulePersistenceState((currentState) => ({ ...currentState, message: "", error: messageText }));
   }
@@ -1702,7 +1681,6 @@ setAuthSuccessMessage("");
           onBack={() => setActiveView("dashboard")}
           onAddCourse={handleAddAiPlanningCourse}
           onRemoveAiCourse={handleRemoveAiPlanningCourse}
-          onApplySchedule={handleApplyAiSchedule}
           aiMessages={aiMessages}
           setAiMessages={setAiMessages}
           aiInputValue={aiInputValue}
@@ -3015,7 +2993,6 @@ function AIChatPage({
   onBack,
   onAddCourse,
   onRemoveAiCourse,
-  onApplySchedule,
   aiMessages,
   setAiMessages,
   aiInputValue,
@@ -3044,42 +3021,15 @@ function AIChatPage({
   }, [aiMessages]);
 
   async function buildAssistantResponse(userText) {
-    if (!shouldGenerateSchedule(userText) || shouldUseCourseSearchTool(userText)) {
-      const result = await postLlmRequest("/chat", {
-        message: userText,
-        session_id: currentUser?.id ? `user-${currentUser.id}` : "default"
-      });
-
-      return {
-        id: `assistant-${Date.now()}`,
-        role: "assistant",
-        text: result.response || "I could not find matching courses from the catalog right now.",
-        courseSearchResults: Array.isArray(result.data?.results) ? result.data.results : [],
-        toolName: result.data?.tool || "course_search_tool"
-      };
-    }
-
-    const planningCourses = aiSelectedCourses.length > 0 ? aiSelectedCourses : selectedCourses;
-    const result = await postLlmRequest("/generate-schedule", {
-      query: userText,
-      selected_courses: planningCourses,
+    const result = await postLlmRequest("/chat", {
+      message: userText,
       session_id: currentUser?.id ? `user-${currentUser.id}` : "default"
     });
-    const suggestedCourses = (Array.isArray(result.selected_courses) ? result.selected_courses : [])
-      .map(normalizeApiSection);
-    const totalCredits = Number(result.total_credits) || suggestedCourses.reduce((sum, course) => sum + course.credits, 0);
 
     return {
       id: `assistant-${Date.now()}`,
       role: "assistant",
-      text: result.explanation || `I created a schedule with ${suggestedCourses.length} courses and ${totalCredits} credits.`,
-      suggestedCourses,
-      scheduleMeta: {
-        saved_name: "AI Balanced Fall Plan",
-        score: 1,
-        total_credits_of_schedule: totalCredits,
-        generated_schedule_id: Date.now()
-      }
+      text: result.response || "I could not find matching courses from the catalog right now."
     };
   }
 
@@ -3141,11 +3091,7 @@ function AIChatPage({
 
           <div className="chat-thread" ref={chatThreadRef}>
             {aiMessages.map((message) => (
-              <ChatMessage
-                message={message}
-                onApplySchedule={onApplySchedule}
-                key={message.id}
-              />
+              <ChatMessage message={message} key={message.id} />
             ))}
           </div>
 
@@ -3163,7 +3109,7 @@ function AIChatPage({
                   handleSend();
                 }
               }}
-              placeholder="Ask the AI to optimize credits, days, gaps, or conflicts..."
+              placeholder="Ask about courses, descriptions, offered sections, or conflicts..."
             />
             <button
               className="primary-button compact-button"
@@ -3197,7 +3143,7 @@ function AIPlanningCoursesPanel({ courses, onRemoveCourse }) {
       </div>
 
       {courses.length === 0 ? (
-        <p className="ai-planning-placeholder">Add courses from the catalog for the AI to plan with.</p>
+        <p className="ai-planning-placeholder">Add courses from the catalog to keep a shortlist while you chat.</p>
       ) : (
         <div className="ai-course-chip-list">
           {courses.map((course) => (
@@ -3227,7 +3173,7 @@ function AIPlanningCoursesPanel({ courses, onRemoveCourse }) {
    Chat Message
 ========================= */
 
-function ChatMessage({ message, onApplySchedule }) {
+function ChatMessage({ message }) {
   const isAssistant = message.role === "assistant";
 
   return (
@@ -3237,56 +3183,7 @@ function ChatMessage({ message, onApplySchedule }) {
       </div>
       <div className="chat-bubble">
         <p>{message.text}</p>
-        {message.suggestedCourses?.length > 0 && (
-          <SuggestedScheduleCard
-            courses={message.suggestedCourses}
-            scheduleMeta={message.scheduleMeta}
-            onApplySchedule={onApplySchedule}
-          />
-        )}
       </div>
     </article>
-  );
-}
-
-/* =========================
-   Suggested Schedule Card
-========================= */
-
-function SuggestedScheduleCard({ courses, scheduleMeta, onApplySchedule }) {
-  const conflicts = detectScheduleConflicts(courses).pairs.length;
-  const weeklyHours = getWeeklyHours(courses);
-
-  return (
-    <div className="suggested-schedule-card">
-      <div className="suggested-heading">
-        <div>
-          <span>Suggested schedule</span>
-          <strong>{scheduleMeta.saved_name}</strong>
-        </div>
-        <span className="score-pill">{Math.round(scheduleMeta.score * 100)}%</span>
-      </div>
-
-      <div className="suggested-stats">
-        <span>{scheduleMeta.total_credits_of_schedule} credits</span>
-        <span>{weeklyHours} weekly hours</span>
-        {conflicts > 0 && <span>{conflicts} conflicts</span>}
-      </div>
-
-      <div className="suggested-course-list">
-        {courses.map((course) => (
-          <div key={course.id}>
-            <span>{course.course_code}</span>
-            <strong>{course.course_name}</strong>
-            <small>{formatDays(course.days)} · {formatTimeRange(course)}</small>
-          </div>
-        ))}
-      </div>
-
-      <button className="primary-button full-width-button" type="button" onClick={() => onApplySchedule(courses)}>
-        <CheckCircle2 size={18} />
-        Apply Schedule
-      </button>
-    </div>
   );
 }

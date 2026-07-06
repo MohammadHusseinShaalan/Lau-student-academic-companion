@@ -1,1 +1,1 @@
-"""Gemini LLM integration."""
+"""Groq LLM integration."""

@@ -11,30 +11,20 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from app.agent.langchain_agent import AcademicAgent
-from app.agent.preferences import DEFAULT_MAX_CREDITS
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Chat with the academic course scheduler in the terminal.")
+    parser = argparse.ArgumentParser(description="Chat with the academic course assistant in the terminal.")
     parser.add_argument("message", nargs="*", help="Optional one-shot message. If omitted, starts interactive chat.")
-    parser.add_argument("--max-credits", type=float, default=DEFAULT_MAX_CREDITS)
-    parser.add_argument("--completed-course", action="append", default=[], help="Completed course code. Can repeat.")
     parser.add_argument("--show-data", action="store_true", help="Print structured data returned by the agent.")
     args = parser.parse_args()
 
     agent = AcademicAgent()
     if args.message:
-        _print_response(
-            agent.run(
-                " ".join(args.message),
-                max_credits=args.max_credits,
-                completed_courses=args.completed_course,
-            ),
-            show_data=args.show_data,
-        )
+        _print_response(agent.run(" ".join(args.message)), show_data=args.show_data)
         return
 
-    print("Course Scheduler Chat")
+    print("Course Assistant Chat")
     print("Type 'exit' or 'quit' to stop. Use '/reset' to clear memory and '/history' to view it.")
     while True:
         try:
@@ -53,12 +43,7 @@ def main() -> None:
             continue
         if not message:
             continue
-        result = agent.run(
-            message,
-            max_credits=args.max_credits,
-            completed_courses=args.completed_course,
-        )
-        _print_response(result, show_data=args.show_data)
+        _print_response(agent.run(message), show_data=args.show_data)
 
 
 def _print_response(result: dict[str, Any], *, show_data: bool) -> None:

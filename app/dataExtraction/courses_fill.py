@@ -1,15 +1,20 @@
 import os
 import re
+from pathlib import Path
+
 import psycopg
+from dotenv import load_dotenv
 from playwright.sync_api import sync_playwright
 
+load_dotenv(Path(__file__).resolve().parents[2] / ".env")
+
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
+if not DATABASE_URL:
+    print("DATABASE_URL is required. Set it in .env or the environment before running this script.")
+    raise SystemExit(1)
 
 def get_connection():
-    if not DATABASE_URL:
-        raise RuntimeError("DATABASE_URL is required.")
     return psycopg.connect(DATABASE_URL)
-
 
 def clean_course_code(code):
     """Standardizes format to 'COE 543'."""
