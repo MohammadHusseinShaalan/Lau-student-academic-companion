@@ -64,18 +64,6 @@ export async function initializeDatabase() {
   await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS users_email_unique_idx ON users (email);");
 
   await pool.query(`
-    CREATE TABLE IF NOT EXISTS pending_email_verifications (
-      email TEXT PRIMARY KEY,
-      username TEXT NOT NULL,
-      password_hash TEXT NOT NULL,
-      code_hash TEXT NOT NULL,
-      expires_at TIMESTAMPTZ NOT NULL,
-      resend_available_at TIMESTAMPTZ NOT NULL,
-      attempts_remaining INTEGER NOT NULL
-    );
-  `);
-
-  await pool.query(`
     CREATE TABLE IF NOT EXISTS generated_schedules (
       generated_schedule_id SERIAL PRIMARY KEY,
       email TEXT NOT NULL,

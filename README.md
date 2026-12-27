@@ -54,25 +54,9 @@ Install dependencies:
 pip install -r requirements.txt
 ```
 
-Create `.env` from `.env.example` and fill in your keys (`GROQ_API_KEY`, `QWEN_API_KEY`, and `DATABASE_URL`). Configure the SMTP settings described below to enable new-account email verification. For local Chroma, leave `CHROMA_API_KEY`, `CHROMA_TENANT`, and `CHROMA_DATABASE` unset; otherwise the code selects Chroma Cloud.
+Create `.env` from `.env.example` and fill in your keys (`GROQ_API_KEY`, `QWEN_API_KEY`, and `DATABASE_URL`). For local Chroma, leave `CHROMA_API_KEY`, `CHROMA_TENANT`, and `CHROMA_DATABASE` unset; otherwise the code selects Chroma Cloud.
 
 Keep `.env` private. It is gitignored — never commit API keys. If a key was ever committed, rotate it.
-
-## Email Verification
-
-New registrations receive a six-digit code by email. The account is created only after the code is verified. Codes expire after 10 minutes, allow up to five attempts, and can be resent once per minute.
-
-For a personal Outlook.com/Hotmail sender, Outlook requires OAuth2/Modern Authentication. Configure an app in the [Microsoft Entra admin center](https://entra.microsoft.com/):
-
-1. Register an app that supports personal Microsoft accounts.
-2. Enable **Allow public client flows** in its authentication settings.
-3. Add the **Office 365 Exchange Online → Delegated → SMTP.Send** permission.
-4. Put the app's client ID in `SMTP_OAUTH_CLIENT_ID` in `.env`, and set `SMTP_USER` and `SMTP_FROM` to the sending Outlook address.
-5. Run `npm run auth:outlook-token`, sign in with that Outlook account using Microsoft's device code prompt, and copy the resulting refresh-token line into `.env` as `SMTP_OAUTH_REFRESH_TOKEN`.
-
-The default settings use `smtp-mail.outlook.com`, port `587`, STARTTLS, and the `consumers` OAuth tenant. Keep the refresh token private and never commit it. The example environment file contains placeholders only.
-
-After setting up the mail credentials, restart the API (`npm run dev:server` or `npm run dev:full`). The app reports an error if mail delivery cannot be configured; if Outlook accepts the message but it is not in the inbox, check Junk/Spam.
 
 ## Chroma Ingestion
 
@@ -192,7 +176,7 @@ npm install
 npm run dev:full   # starts the Node API and the Vite dev server together
 ```
 
-Or separately: `npm run dev:server` and `npm run dev`. The development API script watches server files and restarts automatically. If you use `npm run server`, restart it manually after backend code changes.
+Or separately: `npm run server` and `npm run dev`.
 
 The optional built-in admin login is controlled by `ADMIN_EMAIL` / `ADMIN_PASSWORD` in `.env`; leave them empty to disable it.
 

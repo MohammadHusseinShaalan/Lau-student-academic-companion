@@ -1364,20 +1364,19 @@ setAuthSuccessMessage("");
   }
 
   async function handleRegister(user) {
-    return postAuthRequest("/api/auth/register", user);
-  }
-
-  async function handleVerifyEmail({ email, code }) {
-    const result = await postAuthRequest("/api/auth/verify-email", { email, code });
+    const result = await postAuthRequest("/api/auth/register", user);
 
     if (!result.success) {
       return result;
     }
 
     setRegisteredLoginEmail(result.user.email);
-    setAuthSuccessMessage("Email verified. You can now sign in.");
+    setAuthSuccessMessage(result.message || "Account created. You can now log in with your new credentials.");
     setAuthView("login");
-    return { success: true };
+
+    return {
+      success: true
+    };
   }
 
   function handleLogout() {
@@ -1686,7 +1685,6 @@ setAuthSuccessMessage("");
       return (
         <RegisterPage
           onRegister={handleRegister}
-          onVerify={handleVerifyEmail}
           onBackToLogin={() => {
             setAuthSuccessMessage("");
             setAuthView("login");
@@ -1940,72 +1938,41 @@ function LoginPage({ initialEmail, successMessage, onLogin, onOpenRegister }) {
    Register Page
 ========================= */
 
-function RegisterPage({ onRegister, onVerify, onBackToLogin }) {
+function RegisterPage({ onRegister, onBackToLogin }) {
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [verificationCode, setVerificationCode] = useState("");
-  const [verificationStep, setVerificationStep] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
-  const [infoMessage, setInfoMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  async function requestVerificationCode() {
+  async function handleSubmit(event) {
+    event.preventDefault();
     setErrorMessage("");
 
-    if (!verificationStep && !email.trim()) {
+    if (!email.trim()) {
       setErrorMessage("Email is required.");
       return;
     }
 
-    if (!verificationStep && !username.trim()) {
+    if (!username.trim()) {
       setErrorMessage("Username is required.");
       return;
     }
 
-    if (!verificationStep) {
-      if (!password) {
-        setErrorMessage("Password is required.");
-        return;
-      }
-      if (password !== confirmPassword) {
-        setErrorMessage("Passwords do not match.");
-        return;
-      }
+    if (!password) {
+      setErrorMessage("Password is required.");
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      setErrorMessage("Passwords do not match.");
+      return;
     }
 
     setIsSubmitting(true);
     const result = await onRegister({ email, username, password });
-    setIsSubmitting(false);
 
-    if (!result.success) {
-      setErrorMessage(result.message);
-      return;
-    }
-    if (result.verificationRequired !== true) {
-      setErrorMessage("The API server is running an older registration flow. Restart it with `npm run dev:server`, then try again.");
-      return;
-    }
-    setVerificationStep(true);
-    setInfoMessage(result.message || "The mail server accepted the verification email. Check your inbox and Junk folder.");
-  }
-
-  async function handleSubmit(event) {
-    event.preventDefault();
-    if (!verificationStep) {
-      await requestVerificationCode();
-      return;
-    }
-
-    setErrorMessage("");
-    if (!/^\d{6}$/.test(verificationCode.trim())) {
-      setErrorMessage("Enter the six-digit code from your email.");
-      return;
-    }
-
-    setIsSubmitting(true);
-    const result = await onVerify({ email, code: verificationCode.trim() });
     if (!result.success) {
       setErrorMessage(result.message);
       setIsSubmitting(false);
@@ -2021,11 +1988,7 @@ function RegisterPage({ onRegister, onVerify, onBackToLogin }) {
           </div>
           <p className="eyebrow">Student registration</p>
           <h1>University Scheduler</h1>
-          <p className="login-subtitle">
-            {verificationStep
-              ? "Verify your email address to finish creating your account."
-              : "Create an account to plan your courses."}
-          </p>
+          <p className="login-subtitle">Create a student account for AI-powered course planning</p>
           <div className="mini-schedule-preview" aria-hidden="true">
             <div className="mini-header">
               <span>Mon</span>
@@ -2038,114 +2001,75 @@ function RegisterPage({ onRegister, onVerify, onBackToLogin }) {
               <span className="mini-block mini-block-c" />
             </div>
           </div>
+          <div className="login-detail-row">
+            <span><User size={14} /> USERS-ready fields</span>
+            <span><BadgeCheck size={14} /> Hashed passwords</span>
+          </div>
         </div>
 
         <form className="login-form-panel" onSubmit={handleSubmit}>
           <div>
             <p className="eyebrow">New student account</p>
-            <h2>{verificationStep ? "Verify your email" : "Create account"}</h2>
+            <h2>Create account</h2>
           </div>
 
           {errorMessage && <p className="auth-message error">{errorMessage}</p>}
-          {infoMessage && <p className="auth-message success">{infoMessage}</p>}
 
-          {!verificationStep ? (
-            <>
-              <label className="input-field">
-                <span>Email</span>
-                <div>
-                  <Mail size={18} />
-                  <input
-                    value={email}
-                    onChange={(event) => setEmail(event.target.value)}
-                    type="email"
-                    autoComplete="email"
-                    placeholder="student@university.edu"
-                    required
-                  />
-                </div>
-              </label>
+          <label className="input-field">
+            <span>Email</span>
+            <div>
+              <Mail size={18} />
+              <input
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                type="email"
+                placeholder="student@university.edu"
+              />
+            </div>
+          </label>
 
-              <label className="input-field">
-                <span>Username</span>
-                <div>
-                  <User size={18} />
-                  <input
-                    value={username}
-                    onChange={(event) => setUsername(event.target.value)}
-                    type="text"
-                    autoComplete="name"
-                    maxLength={80}
-                    placeholder="Your name"
-                    required
-                  />
-                </div>
-              </label>
+          <label className="input-field">
+            <span>Username</span>
+            <div>
+              <User size={18} />
+              <input
+                value={username}
+                onChange={(event) => setUsername(event.target.value)}
+                type="text"
+                placeholder="Your name"
+              />
+            </div>
+          </label>
 
-              <label className="input-field">
-                <span>Password</span>
-                <div>
-                  <KeyRound size={18} />
-                  <input
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                    type="password"
-                    autoComplete="new-password"
-                    minLength={8}
-                    maxLength={72}
-                    placeholder="At least 8 characters"
-                    required
-                  />
-                </div>
-              </label>
+          <label className="input-field">
+            <span>Password</span>
+            <div>
+              <KeyRound size={18} />
+              <input
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                type="password"
+                placeholder="Create password"
+              />
+            </div>
+          </label>
 
-              <label className="input-field">
-                <span>Confirm Password</span>
-                <div>
-                  <KeyRound size={18} />
-                  <input
-                    value={confirmPassword}
-                    onChange={(event) => setConfirmPassword(event.target.value)}
-                    type="password"
-                    autoComplete="new-password"
-                    minLength={8}
-                    maxLength={72}
-                    placeholder="Confirm password"
-                    required
-                  />
-                </div>
-              </label>
-            </>
-          ) : (
-            <>
-              <p className="login-footnote">
-                Enter the six-digit code sent to <strong>{email}</strong>. It expires in 10 minutes.
-              </p>
-              <label className="input-field">
-                <span>Email verification code</span>
-                <div>
-                  <Mail size={18} />
-                  <input
-                    value={verificationCode}
-                    onChange={(event) => setVerificationCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    pattern="[0-9]{6}"
-                    maxLength={6}
-                    placeholder="6-digit code"
-                    required
-                  />
-                </div>
-              </label>
-            </>
-          )}
+          <label className="input-field">
+            <span>Confirm Password</span>
+            <div>
+              <KeyRound size={18} />
+              <input
+                value={confirmPassword}
+                onChange={(event) => setConfirmPassword(event.target.value)}
+                type="password"
+                placeholder="Confirm password"
+              />
+            </div>
+          </label>
 
           <div className="auth-action-row">
             <button className="primary-button" type="submit" disabled={isSubmitting}>
-              {isSubmitting
-                ? (verificationStep ? "Verifying..." : "Sending code...")
-                : (verificationStep ? "Verify and Create Account" : "Send Verification Code")}
+              {isSubmitting ? "Creating..." : "Create Account"}
               <CheckCircle2 size={18} />
             </button>
             <button
@@ -2158,31 +2082,7 @@ function RegisterPage({ onRegister, onVerify, onBackToLogin }) {
             </button>
           </div>
 
-          {verificationStep && (
-            <div className="auth-action-row">
-              <button
-                className="ghost-button auth-secondary-button"
-                type="button"
-                onClick={requestVerificationCode}
-                disabled={isSubmitting}
-              >
-                Resend code
-              </button>
-              <button
-                className="ghost-button auth-secondary-button"
-                type="button"
-                onClick={() => {
-                  setVerificationStep(false);
-                  setVerificationCode("");
-                  setInfoMessage("");
-                  setErrorMessage("");
-                }}
-                disabled={isSubmitting}
-              >
-                Edit details
-              </button>
-            </div>
-          )}
+          <p className="login-footnote">Registration creates a PostgreSQL user record with a hashed password.</p>
         </form>
       </section>
     </main>
