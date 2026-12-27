@@ -2,17 +2,15 @@
 
 AI academic assistant for course discovery, section lookup, and conflict checking, plus a React scheduling UI backed by a Node/PostgreSQL API.
 
-> **Note:** Automatic schedule generation by the agent has been removed. It will be replaced by a **university rule helper** feature. The agent keeps course search, course descriptions, real section lookup, and conflict checking.
-
 ## Current Architecture
 
-* **Vector DB / RAG:** `lau_catalog_rag.json` is embedded into Chroma collection `course_embeddings`. For local development, Chroma uses persistent storage in `.chroma` when the Cloud credentials are unset. The configured Cloud endpoint returned a shutdown/read-access error in December 2026, so local storage is recommended.
-* **Embeddings:** Qwen `text-embedding-v4` at 2048 dimensions.
-* **Reranking:** Qwen `qwen3-rerank` reranks Chroma candidates and returns the best courses.
-* **LLM agent:** The Groq chat model configured in `app/llm/groq_client.py` powers LangChain agent reasoning and explanations (`GROQ_API_KEY`). Confirm that the selected model is available to your account.
-* **Section data:** timings, sections, credits, and campuses come from the Node/PostgreSQL API (`/api/courses/sections/*`). The vector DB is not the source of truth for section data.
-* **Frontend:** the React app in `src/` (Vite) with schedule building, classes, free rooms, and the AI chat workspace.
-* **Node server:** `server/` (Express + PostgreSQL) for auth, courses, schedules, classrooms, free rooms, and data extraction.
+- **Vector DB / RAG:** `lau_catalog_rag.json` is embedded into Chroma collection `course_embeddings`. For local development, Chroma uses persistent storage in `.chroma` when the Cloud credentials are unset. The configured Cloud endpoint returned a shutdown/read-access error in December 2026, so local storage is recommended.
+- **Embeddings:** Qwen `text-embedding-v4` at 2048 dimensions.
+- **Reranking:** Qwen `qwen3-rerank` reranks Chroma candidates and returns the best courses.
+- **LLM agent:** The Groq chat model configured in `app/llm/groq_client.py` powers LangChain agent reasoning and explanations (`GROQ_API_KEY`). Confirm that the selected model is available to your account.
+- **Section data:** timings, sections, credits, and campuses come from the Node/PostgreSQL API (`/api/courses/sections/*`). The vector DB is not the source of truth for section data.
+- **Frontend:** the React app in `src/` (Vite) with schedule building, classes, free rooms, and the AI chat workspace.
+- **Node server:** `server/` (Express + PostgreSQL) for auth, courses, schedules, classrooms, free rooms, and data extraction.
 
 ## Project Structure
 
@@ -162,10 +160,10 @@ The agent is in `app/agent/langchain_agent.py`; tools are in `app/agent/tools.py
 
 Current tools:
 
-* `course_search_tool` — semantic RAG search over the catalog
-* `course_description_tool` — exact catalog descriptions by course code
-* `section_lookup_tool` — real offered sections from the Node/PostgreSQL API
-* `conflict_checker_tool` — day/time conflict check for selected sections
+- `course_search_tool` — semantic RAG search over the catalog
+- `course_description_tool` — exact catalog descriptions by course code
+- `section_lookup_tool` — real offered sections from the Node/PostgreSQL API
+- `conflict_checker_tool` — day/time conflict check for selected sections
 
 The configured Groq model handles agent reasoning and explanation. If the LLM is unavailable, the agent falls back to deterministic routing (search / description / section lookup). The planned **university rule helper** tool will be registered in `app/agent/tools.py`.
 
