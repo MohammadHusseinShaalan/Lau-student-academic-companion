@@ -1093,6 +1093,51 @@ const initialAiMessages = [
   }
 ];
 
+const MIN_DASHBOARD_PANEL_WIDTH = 280;
+const MAX_DASHBOARD_PANEL_WIDTH = 520;
+
+function DashboardResizeHandle({ label, width, direction, onResize }) {
+  const dragStart = useRef(null);
+
+  function updateWidth(nextWidth) {
+    onResize(Math.max(
+      MIN_DASHBOARD_PANEL_WIDTH,
+      Math.min(MAX_DASHBOARD_PANEL_WIDTH, nextWidth)
+    ));
+  }
+
+  return (
+    <div
+      className="dashboard-resize-handle"
+      role="separator"
+      tabIndex={0}
+      aria-label={`Resize ${label} panel`}
+      aria-orientation="vertical"
+      aria-valuemin={MIN_DASHBOARD_PANEL_WIDTH}
+      aria-valuemax={MAX_DASHBOARD_PANEL_WIDTH}
+      aria-valuenow={width}
+      onPointerDown={(event) => {
+        event.preventDefault();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        dragStart.current = { clientX: event.clientX, width };
+      }}
+      onPointerMove={(event) => {
+        if (!dragStart.current) return;
+        const delta = (event.clientX - dragStart.current.clientX) * direction;
+        updateWidth(dragStart.current.width + delta);
+      }}
+      onPointerUp={() => { dragStart.current = null; }}
+      onPointerCancel={() => { dragStart.current = null; }}
+      onKeyDown={(event) => {
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        event.preventDefault();
+        const delta = event.key === "ArrowRight" ? 10 : -10;
+        updateWidth(width + delta * direction);
+      }}
+    />
+  );
+}
+
 function getAiPlanningSelectionId(courseId, campus) {
   return `${courseId}-${normalizeSearchValue(campus)}`;
 }
@@ -1304,7 +1349,7 @@ export default function App() {
 setCurrentUser(result.user);
 setIsAuthenticated(true);
 
-if (result.user.email === "admin@university.edu") {
+if (result.user.role === "admin") {
   setDashboardView("admin");
 } else {
   setDashboardView("dashboard");
@@ -1319,19 +1364,20 @@ setAuthSuccessMessage("");
   }
 
   async function handleRegister(user) {
-    const result = await postAuthRequest("/api/auth/register", user);
+    return postAuthRequest("/api/auth/register", user);
+  }
+
+  async function handleVerifyEmail({ email, code }) {
+    const result = await postAuthRequest("/api/auth/verify-email", { email, code });
 
     if (!result.success) {
       return result;
     }
 
     setRegisteredLoginEmail(result.user.email);
-    setAuthSuccessMessage(result.message || "Account created. You can now log in with your new credentials.");
+    setAuthSuccessMessage("Email verified. You can now sign in.");
     setAuthView("login");
-
-    return {
-      success: true
-    };
+    return { success: true };
   }
 
   function handleLogout() {
@@ -1640,6 +1686,7 @@ setAuthSuccessMessage("");
       return (
         <RegisterPage
           onRegister={handleRegister}
+          onVerify={handleVerifyEmail}
           onBackToLogin={() => {
             setAuthSuccessMessage("");
             setAuthView("login");
@@ -1813,9 +1860,8 @@ function LoginPage({ initialEmail, successMessage, onLogin, onOpenRegister }) {
           <div className="brand-mark">
             <GraduationCap size={28} />
           </div>
-          <p className="eyebrow">Fall 2026 planning</p>
-          <h1>University Scheduler</h1>
-          <p className="login-subtitle">AI-powered course planning</p>
+          <p className="eyebrow"></p>
+          <h1>LAU Student's Companion</h1>
           <div className="mini-schedule-preview" aria-hidden="true">
             <div className="mini-header">
               <span>Mon</span>
@@ -1829,8 +1875,8 @@ function LoginPage({ initialEmail, successMessage, onLogin, onOpenRegister }) {
             </div>
           </div>
           <div className="login-detail-row">
-            <span><Sparkles size={14} /> AI schedule scoring</span>
-            <span><BadgeCheck size={14} /> Conflict detection</span>
+            <span><Sparkles size={14} /> AI student assistant</span>
+            <span><BadgeCheck size={14} /> Scheduler & Room Finder</span>
           </div>
         </div>
 
@@ -1884,7 +1930,6 @@ function LoginPage({ initialEmail, successMessage, onLogin, onOpenRegister }) {
             </button>
           </div>
 
-          <p className="login-footnote">Authentication uses PostgreSQL; contains courses for Fall 2026 for now.</p>
         </form>
       </section>
     </main>
@@ -1895,41 +1940,72 @@ function LoginPage({ initialEmail, successMessage, onLogin, onOpenRegister }) {
    Register Page
 ========================= */
 
-function RegisterPage({ onRegister, onBackToLogin }) {
+function RegisterPage({ onRegister, onVerify, onBackToLogin }) {
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [verificationCode, setVerificationCode] = useState("");
+  const [verificationStep, setVerificationStep] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [infoMessage, setInfoMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  async function handleSubmit(event) {
-    event.preventDefault();
+  async function requestVerificationCode() {
     setErrorMessage("");
 
-    if (!email.trim()) {
+    if (!verificationStep && !email.trim()) {
       setErrorMessage("Email is required.");
       return;
     }
 
-    if (!username.trim()) {
+    if (!verificationStep && !username.trim()) {
       setErrorMessage("Username is required.");
       return;
     }
 
-    if (!password) {
-      setErrorMessage("Password is required.");
-      return;
-    }
-
-    if (password !== confirmPassword) {
-      setErrorMessage("Passwords do not match.");
-      return;
+    if (!verificationStep) {
+      if (!password) {
+        setErrorMessage("Password is required.");
+        return;
+      }
+      if (password !== confirmPassword) {
+        setErrorMessage("Passwords do not match.");
+        return;
+      }
     }
 
     setIsSubmitting(true);
     const result = await onRegister({ email, username, password });
+    setIsSubmitting(false);
 
+    if (!result.success) {
+      setErrorMessage(result.message);
+      return;
+    }
+    if (result.verificationRequired !== true) {
+      setErrorMessage("The API server is running an older registration flow. Restart it with `npm run dev:server`, then try again.");
+      return;
+    }
+    setVerificationStep(true);
+    setInfoMessage(result.message || "The mail server accepted the verification email. Check your inbox and Junk folder.");
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    if (!verificationStep) {
+      await requestVerificationCode();
+      return;
+    }
+
+    setErrorMessage("");
+    if (!/^\d{6}$/.test(verificationCode.trim())) {
+      setErrorMessage("Enter the six-digit code from your email.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    const result = await onVerify({ email, code: verificationCode.trim() });
     if (!result.success) {
       setErrorMessage(result.message);
       setIsSubmitting(false);
@@ -1945,7 +2021,11 @@ function RegisterPage({ onRegister, onBackToLogin }) {
           </div>
           <p className="eyebrow">Student registration</p>
           <h1>University Scheduler</h1>
-          <p className="login-subtitle">Create a student account for AI-powered course planning</p>
+          <p className="login-subtitle">
+            {verificationStep
+              ? "Verify your email address to finish creating your account."
+              : "Create an account to plan your courses."}
+          </p>
           <div className="mini-schedule-preview" aria-hidden="true">
             <div className="mini-header">
               <span>Mon</span>
@@ -1958,75 +2038,114 @@ function RegisterPage({ onRegister, onBackToLogin }) {
               <span className="mini-block mini-block-c" />
             </div>
           </div>
-          <div className="login-detail-row">
-            <span><User size={14} /> USERS-ready fields</span>
-            <span><BadgeCheck size={14} /> Hashed passwords</span>
-          </div>
         </div>
 
         <form className="login-form-panel" onSubmit={handleSubmit}>
           <div>
             <p className="eyebrow">New student account</p>
-            <h2>Create account</h2>
+            <h2>{verificationStep ? "Verify your email" : "Create account"}</h2>
           </div>
 
           {errorMessage && <p className="auth-message error">{errorMessage}</p>}
+          {infoMessage && <p className="auth-message success">{infoMessage}</p>}
 
-          <label className="input-field">
-            <span>Email</span>
-            <div>
-              <Mail size={18} />
-              <input
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                type="email"
-                placeholder="student@university.edu"
-              />
-            </div>
-          </label>
+          {!verificationStep ? (
+            <>
+              <label className="input-field">
+                <span>Email</span>
+                <div>
+                  <Mail size={18} />
+                  <input
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    type="email"
+                    autoComplete="email"
+                    placeholder="student@university.edu"
+                    required
+                  />
+                </div>
+              </label>
 
-          <label className="input-field">
-            <span>Username</span>
-            <div>
-              <User size={18} />
-              <input
-                value={username}
-                onChange={(event) => setUsername(event.target.value)}
-                type="text"
-                placeholder="Your name"
-              />
-            </div>
-          </label>
+              <label className="input-field">
+                <span>Username</span>
+                <div>
+                  <User size={18} />
+                  <input
+                    value={username}
+                    onChange={(event) => setUsername(event.target.value)}
+                    type="text"
+                    autoComplete="name"
+                    maxLength={80}
+                    placeholder="Your name"
+                    required
+                  />
+                </div>
+              </label>
 
-          <label className="input-field">
-            <span>Password</span>
-            <div>
-              <KeyRound size={18} />
-              <input
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                type="password"
-                placeholder="Create password"
-              />
-            </div>
-          </label>
+              <label className="input-field">
+                <span>Password</span>
+                <div>
+                  <KeyRound size={18} />
+                  <input
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    type="password"
+                    autoComplete="new-password"
+                    minLength={8}
+                    maxLength={72}
+                    placeholder="At least 8 characters"
+                    required
+                  />
+                </div>
+              </label>
 
-          <label className="input-field">
-            <span>Confirm Password</span>
-            <div>
-              <KeyRound size={18} />
-              <input
-                value={confirmPassword}
-                onChange={(event) => setConfirmPassword(event.target.value)}
-                type="password"
-                placeholder="Confirm password"
-              />
-            </div>
-          </label>
+              <label className="input-field">
+                <span>Confirm Password</span>
+                <div>
+                  <KeyRound size={18} />
+                  <input
+                    value={confirmPassword}
+                    onChange={(event) => setConfirmPassword(event.target.value)}
+                    type="password"
+                    autoComplete="new-password"
+                    minLength={8}
+                    maxLength={72}
+                    placeholder="Confirm password"
+                    required
+                  />
+                </div>
+              </label>
+            </>
+          ) : (
+            <>
+              <p className="login-footnote">
+                Enter the six-digit code sent to <strong>{email}</strong>. It expires in 10 minutes.
+              </p>
+              <label className="input-field">
+                <span>Email verification code</span>
+                <div>
+                  <Mail size={18} />
+                  <input
+                    value={verificationCode}
+                    onChange={(event) => setVerificationCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    pattern="[0-9]{6}"
+                    maxLength={6}
+                    placeholder="6-digit code"
+                    required
+                  />
+                </div>
+              </label>
+            </>
+          )}
 
           <div className="auth-action-row">
             <button className="primary-button" type="submit" disabled={isSubmitting}>
-              {isSubmitting ? "Creating..." : "Create Account"}
+              {isSubmitting
+                ? (verificationStep ? "Verifying..." : "Sending code...")
+                : (verificationStep ? "Verify and Create Account" : "Send Verification Code")}
               <CheckCircle2 size={18} />
             </button>
             <button
@@ -2039,7 +2158,31 @@ function RegisterPage({ onRegister, onBackToLogin }) {
             </button>
           </div>
 
-          <p className="login-footnote">Registration creates a PostgreSQL user record with a hashed password.</p>
+          {verificationStep && (
+            <div className="auth-action-row">
+              <button
+                className="ghost-button auth-secondary-button"
+                type="button"
+                onClick={requestVerificationCode}
+                disabled={isSubmitting}
+              >
+                Resend code
+              </button>
+              <button
+                className="ghost-button auth-secondary-button"
+                type="button"
+                onClick={() => {
+                  setVerificationStep(false);
+                  setVerificationCode("");
+                  setInfoMessage("");
+                  setErrorMessage("");
+                }}
+                disabled={isSubmitting}
+              >
+                Edit details
+              </button>
+            </div>
+          )}
         </form>
       </section>
     </main>
@@ -2078,6 +2221,8 @@ function Dashboard({
     [termCourses]
   );
   const totalWeeklyHours = useMemo(() => getWeeklyHours(termCourses), [termCourses]);
+  const [leftPanelWidth, setLeftPanelWidth] = useState(350);
+  const [rightPanelWidth, setRightPanelWidth] = useState(350);
 
   function handleOpenPdfView() {
     openSchedulePdfView({
@@ -2159,7 +2304,13 @@ function Dashboard({
         currentPage={dashboardView}
         onNavigate={onSetDashboardView}
       />
-      <div className="dashboard-grid">
+      <div
+        className="dashboard-grid"
+        style={{
+          "--left-sidebar-width": `${leftPanelWidth}px`,
+          "--right-sidebar-width": `${rightPanelWidth}px`
+        }}
+      >
         <aside className="left-sidebar">
           <ScheduleStatusPanel
             selectedCourses={termCourses}
@@ -2174,6 +2325,13 @@ function Dashboard({
           />
           <SelectedCoursesPanel selectedCourses={termCourses} onRemoveCourse={onRemoveCourse} />
         </aside>
+
+        <DashboardResizeHandle
+          label="Your Schedule"
+          width={leftPanelWidth}
+          direction={1}
+          onResize={setLeftPanelWidth}
+        />
 
         <section className="center-panel">
           {term ? (
@@ -2194,6 +2352,13 @@ function Dashboard({
             </section>
           )}
         </section>
+
+        <DashboardResizeHandle
+          label="All Sections"
+          width={rightPanelWidth}
+          direction={-1}
+          onResize={setRightPanelWidth}
+        />
 
         <aside className="right-sidebar">
           <ManualSectionsPanel

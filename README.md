@@ -6,10 +6,10 @@ AI academic assistant for course discovery, section lookup, and conflict checkin
 
 ## Current Architecture
 
-* **Vector DB / RAG:** `lau_catalog_rag.json` is embedded into Chroma Cloud collection `course_embeddings`. It is used for course-name and course-description search.
+* **Vector DB / RAG:** `lau_catalog_rag.json` is embedded into Chroma collection `course_embeddings`. For local development, Chroma uses persistent storage in `.chroma` when the Cloud credentials are unset. The configured Cloud endpoint returned a shutdown/read-access error in December 2026, so local storage is recommended.
 * **Embeddings:** Qwen `text-embedding-v4` at 2048 dimensions.
 * **Reranking:** Qwen `qwen3-rerank` reranks Chroma candidates and returns the best courses.
-* **LLM agent:** Groq `meta-llama/llama-4-scout-17b-16e-instruct` powers LangChain agent reasoning and explanations (`GROQ_API_KEY`).
+* **LLM agent:** The Groq chat model configured in `app/llm/groq_client.py` powers LangChain agent reasoning and explanations (`GROQ_API_KEY`). Confirm that the selected model is available to your account.
 * **Section data:** timings, sections, credits, and campuses come from the Node/PostgreSQL API (`/api/courses/sections/*`). The vector DB is not the source of truth for section data.
 * **Frontend:** the React app in `src/` (Vite) with schedule building, classes, free rooms, and the AI chat workspace.
 * **Node server:** `server/` (Express + PostgreSQL) for auth, courses, schedules, classrooms, free rooms, and data extraction.
@@ -33,8 +33,6 @@ LLM-Based-Course-Scheduler/
 |-- scripts/
 |   |-- ingest_courses.py
 |   `-- chat_terminal.py
-|-- register/             # Local auto-registration helper (Playwright)
-|-- tests/
 |-- lau_catalog_rag.json  # active catalog source for RAG
 |-- .env.example
 |-- requirements.txt
@@ -56,9 +54,25 @@ Install dependencies:
 pip install -r requirements.txt
 ```
 
-Create `.env` from `.env.example` and fill in your keys (`GROQ_API_KEY`, `QWEN_API_KEY`, Chroma credentials, `DATABASE_URL`).
+Create `.env` from `.env.example` and fill in your keys (`GROQ_API_KEY`, `QWEN_API_KEY`, and `DATABASE_URL`). Configure the SMTP settings described below to enable new-account email verification. For local Chroma, leave `CHROMA_API_KEY`, `CHROMA_TENANT`, and `CHROMA_DATABASE` unset; otherwise the code selects Chroma Cloud.
 
 Keep `.env` private. It is gitignored — never commit API keys. If a key was ever committed, rotate it.
+
+## Email Verification
+
+New registrations receive a six-digit code by email. The account is created only after the code is verified. Codes expire after 10 minutes, allow up to five attempts, and can be resent once per minute.
+
+For a personal Outlook.com/Hotmail sender, Outlook requires OAuth2/Modern Authentication. Configure an app in the [Microsoft Entra admin center](https://entra.microsoft.com/):
+
+1. Register an app that supports personal Microsoft accounts.
+2. Enable **Allow public client flows** in its authentication settings.
+3. Add the **Office 365 Exchange Online → Delegated → SMTP.Send** permission.
+4. Put the app's client ID in `SMTP_OAUTH_CLIENT_ID` in `.env`, and set `SMTP_USER` and `SMTP_FROM` to the sending Outlook address.
+5. Run `npm run auth:outlook-token`, sign in with that Outlook account using Microsoft's device code prompt, and copy the resulting refresh-token line into `.env` as `SMTP_OAUTH_REFRESH_TOKEN`.
+
+The default settings use `smtp-mail.outlook.com`, port `587`, STARTTLS, and the `consumers` OAuth tenant. Keep the refresh token private and never commit it. The example environment file contains placeholders only.
+
+After setting up the mail credentials, restart the API (`npm run dev:server` or `npm run dev:full`). The app reports an error if mail delivery cannot be configured; if Outlook accepts the message but it is not in the inbox, check Junk/Spam.
 
 ## Chroma Ingestion
 
@@ -67,6 +81,8 @@ The active RAG source is:
 ```text
 lau_catalog_rag.json
 ```
+
+The default local Chroma path is `.chroma`. If you previously used Chroma Cloud, unset its three credentials before ingesting locally; the local collection must be populated separately.
 
 Validate loading without writing:
 
@@ -167,7 +183,7 @@ Current tools:
 * `section_lookup_tool` — real offered sections from the Node/PostgreSQL API
 * `conflict_checker_tool` — day/time conflict check for selected sections
 
-Groq Llama 4 Scout handles agent reasoning and explanation. If the LLM is unavailable, the agent falls back to deterministic routing (search / description / section lookup). The planned **university rule helper** tool will be registered in `app/agent/tools.py`.
+The configured Groq model handles agent reasoning and explanation. If the LLM is unavailable, the agent falls back to deterministic routing (search / description / section lookup). The planned **university rule helper** tool will be registered in `app/agent/tools.py`.
 
 ## Node Server and Frontend
 
@@ -176,16 +192,17 @@ npm install
 npm run dev:full   # starts the Node API and the Vite dev server together
 ```
 
-Or separately: `npm run server` and `npm run dev`.
+Or separately: `npm run dev:server` and `npm run dev`. The development API script watches server files and restarts automatically. If you use `npm run server`, restart it manually after backend code changes.
 
 The optional built-in admin login is controlled by `ADMIN_EMAIL` / `ADMIN_PASSWORD` in `.env`; leave them empty to disable it.
 
 ## Testing and Verification
 
-Run the unit tests:
+There is currently no checked-in `tests/` directory. Build the frontend and check Python syntax with:
 
 ```powershell
-.\.venv\Scripts\python.exe -B -m pytest tests
+npm run build
+.\.venv\Scripts\python.exe -B -m py_compile app\main.py app\agent\langchain_agent.py
 ```
 
 Targeted syntax checks:

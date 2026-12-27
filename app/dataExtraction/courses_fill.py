@@ -16,6 +16,24 @@ if not DATABASE_URL:
 def get_connection():
     return psycopg.connect(DATABASE_URL)
 
+def create_courses_table():
+    query = """
+    CREATE TABLE IF NOT EXISTS courses (
+        course_code TEXT PRIMARY KEY,
+        title TEXT NULL DEFAULT NULL,
+        credits INTEGER NOT NULL DEFAULT 0,
+        prerequisite TEXT NULL DEFAULT NULL,
+        description TEXT NULL DEFAULT NULL
+    );
+    """
+    conn = get_connection()
+    try:
+        with conn:
+            with conn.cursor() as cursor:
+                cursor.execute(query)
+    finally:
+        conn.close()
+
 def clean_course_code(code):
     """Standardizes format to 'COE 543'."""
     if code:
@@ -60,10 +78,13 @@ def save_to_db(courses_data):
         print(f"   Successfully synced {len(courses_data)} courses to database.")
     except psycopg.Error as e:
         print(f"   Database Error: {e}")
+        raise
     finally:
         conn.close()
 
 def scrape_catalog_to_db():
+    create_courses_table()
+
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         page = browser.new_page()

@@ -36,6 +36,13 @@ class SectionLookupInput(BaseModel):
         description="Instructor names to search for, for example ['Helen Georges Saad (P)'].",
     )
     campus: str | None = Field(default=None, description="Optional campus filter: Beirut or Jbeil.")
+    semester: str | None = Field(
+        default=None,
+        description=(
+            "Optional semester filter. Use a capitalized term name followed by a space and a 4-digit year, "
+            "for example 'Summer 2026'. Use null if the user did not specify a semester."
+        ),
+    )
     limit_per_course: int = Field(default=20, ge=1, le=50, description="Maximum sections per course.")
 
 
@@ -80,6 +87,7 @@ def section_lookup_tool(
     crns: list[str] | None = None,
     instructors: list[str] | None = None,
     campus: str | None = None,
+    semester: str | None = None,
     limit_per_course: int = 20,
 ) -> str:
     """Look up real offered sections from the Node/PostgreSQL course API."""
@@ -89,6 +97,7 @@ def section_lookup_tool(
         crns=crns,
         instructors=instructors,
         campus=campus,
+        semester=semester,
     )
     selected_courses = _selected_courses_from_codes(course_codes or [], campus)
     try:
@@ -96,6 +105,7 @@ def section_lookup_tool(
             sections = fetch_exact_schedule_sections(
                 query=lookup_query,
                 selected_courses=selected_courses,
+                semester=semester,
                 limit_per_course=limit_per_course,
             )
         else:
@@ -103,6 +113,7 @@ def section_lookup_tool(
                 query=lookup_query,
                 selected_courses=selected_courses,
                 include_search_terms=True,
+                semester=semester,
                 limit_per_course=limit_per_course,
             )
     except RuntimeError as exc:
@@ -120,17 +131,26 @@ def _join_query_parts(*parts: Any) -> str:
     return " ".join(str(part).strip() for part in parts if str(part or "").strip())
 
 
-def _build_lookup_query(
+def _build_lookup_query( #this is used to build a query string for looking up course sections based on various parameters such as course codes, CRNs, instructors, and campus.
     request: str = "",
     *,
     course_codes: list[str] | None = None,
     crns: list[str] | None = None,
     instructors: list[str] | None = None,
     campus: str | None = None,
+    semester: str | None = None,
 ) -> str:
     campus_text = f" campus {campus}" if campus else ""
+    semester_text = f" {semester}" if semester else ""
     instructor_text = " ".join(f"with {name}" for name in instructors or [])
-    return _join_query_parts(request, *(course_codes or []), *(crns or []), instructor_text, campus_text)
+    return _join_query_parts(
+        request,
+        *(course_codes or []),
+        *(crns or []),
+        instructor_text,
+        campus_text,
+        semester_text,
+    )
 
 
 def _selected_courses_from_codes(course_codes: list[str], campus: str | None) -> list[dict[str, str]]:

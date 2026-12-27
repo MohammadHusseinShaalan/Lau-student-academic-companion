@@ -284,6 +284,33 @@
   color: #64748b;
 }
 
+.day-picker {
+  display: flex;
+  max-width: 1100px;
+  margin: 0 auto 12px;
+  gap: 8px;
+  overflow-x: auto;
+}
+
+.day-picker-button {
+  padding: 8px 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #fff;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.day-picker-button:hover,
+.day-picker-button.active {
+  border-color: #0ea5e9;
+  background: #e0f2fe;
+  color: #075985;
+}
+
 .back-btn {
   display: flex;
   align-items: center;

@@ -12,6 +12,7 @@ from app.rag.http_client import get_http_client
 COURSE_CODE_RE = re.compile(r"\b[A-Z]{2,5}\s*\d{3}[A-Z]?\b", re.IGNORECASE)
 CRN_RE = re.compile(r"\b\d{4,6}\b")
 CAMPUS_RE = re.compile(r"\b(beirut|byblos|jbeil|jbiel)\b", re.IGNORECASE)
+SEMESTER_RE = re.compile(r"\b(?P<term>academic\s+year|fall|spring|summer)\s+(?P<year>\d{4})\b", re.IGNORECASE)
 
 
 def extract_course_codes(text: str) -> list[str]:
@@ -34,6 +35,14 @@ def extract_campus(text: str) -> str | None:
     return "Jbeil" if campus in {"byblos", "jbeil", "jbiel"} else "Beirut"
 
 
+def extract_semester(text: str) -> str | None:
+    match = SEMESTER_RE.search(text or "")
+    if not match:
+        return None
+    term = "Academic Year" if match.group("term").lower().startswith("academic") else match.group("term").capitalize()
+    return f"{term} {match.group('year')}"
+
+
 def extract_crns(text: str) -> list[str]:
     seen = set()
     crns: list[str] = []
@@ -48,9 +57,11 @@ def fetch_exact_schedule_sections(
     *,
     query: str,
     selected_courses: list[dict[str, Any]] | None = None,
+    semester: str | None = None,
     limit_per_course: int = 20,
 ) -> list[dict[str, Any]]:
     campus = extract_campus(query) or _common_selected_campus(selected_courses or [])
+    normalized_semester = _normalize_semester(semester) or extract_semester(query) or ""
     selections = _normalize_selected_courses(selected_courses or [], campus)
     course_codes = _dedupe_terms([
         *extract_course_codes(query),
@@ -70,6 +81,7 @@ def fetch_exact_schedule_sections(
         "course_codes": course_codes,
         "crns": crns,
         "courses": selections,
+        "semester": normalized_semester,
         "limit_per_course": limit_per_course,
     }
     return _post_sections("/api/courses/sections/exact", payload)
@@ -80,9 +92,11 @@ def fetch_schedule_sections(
     query: str,
     selected_courses: list[dict[str, Any]] | None = None,
     include_search_terms: bool = True,
+    semester: str | None = None,
     limit_per_course: int = 20,
 ) -> list[dict[str, Any]]:
     campus = extract_campus(query) or _common_selected_campus(selected_courses or [])
+    normalized_semester = _normalize_semester(semester) or extract_semester(query) or ""
     selections = _normalize_selected_courses(selected_courses or [], campus)
     course_codes = extract_course_codes(query)
     search_terms = extract_search_terms(query) if include_search_terms else []
@@ -96,6 +110,7 @@ def fetch_schedule_sections(
         "course_codes": course_codes,
         "search_terms": search_terms,
         "courses": selections,
+        "semester": normalized_semester,
         "limit_per_course": limit_per_course,
     }
     return _post_sections("/api/courses/sections/batch", payload)
@@ -247,3 +262,9 @@ def _format_course_code(value: Any) -> str:
     if not match:
         return str(value or "").strip().upper()
     return f"{match.group(1)} {match.group(2)}"
+
+
+def _normalize_semester(value: str | None) -> str | None:
+    if not value or not value.strip():
+        return None
+    return extract_semester(value) or value.strip()

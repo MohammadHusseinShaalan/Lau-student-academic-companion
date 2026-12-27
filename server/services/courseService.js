@@ -352,6 +352,7 @@ export async function getSectionsForCourses({
   courseCodes = [],
   searchTerms = [],
   campus = "",
+  semester = "",
   limitPerCourse = 20
 } = {}) {
   const normalizedSelections = normalizeCourseSelections(courses, courseCodes, searchTerms, campus);
@@ -363,6 +364,7 @@ export async function getSectionsForCourses({
     const sections = await getSections({
       search: selection.course_code,
       campus: selection.campus,
+      semester,
       limit: perCourseLimit
     });
     const requestedCode = compactValue(selection.course_code);
@@ -386,11 +388,13 @@ export async function getExactSectionsForCourses({
   courseCodes = [],
   crns = [],
   campus = "",
+  semester = "",
   limitPerCourse = 20
 } = {}) {
   const exactCourseCodes = normalizeExactCourseCodes(courses, courseCodes);
   const exactCrns = normalizeCrns(crns);
   const databaseCampus = campusToDatabaseValue(campus);
+  const trimmedSemester = String(semester || "").trim();
   const perCourseLimit = Math.min(Math.max(Number(limitPerCourse) || 20, 1), 50);
   const resultLimit = Math.min(Math.max((exactCourseCodes.length + exactCrns.length || 1) * perCourseLimit, 1), 500);
 
@@ -415,6 +419,11 @@ export async function getExactSectionsForCourses({
   if (databaseCampus) {
     values.push(databaseCampus);
     whereParts.push(`cs.campus = $${values.length}`);
+  }
+
+  if (trimmedSemester) {
+    values.push(trimmedSemester);
+    whereParts.push(`TRIM(cs.semester) = $${values.length}`);
   }
 
   values.push(resultLimit);

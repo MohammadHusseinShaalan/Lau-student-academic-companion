@@ -1,4 +1,5 @@
 import { pool } from "../db.js";
+import { normalizeDays } from "./courseService.js";
 
 export async function getFreeRoomsNow({ campus = "", semester = "", minFreeMinutes = 120 } = {}) {
   const now = new Date();
@@ -9,7 +10,7 @@ export async function getFreeRoomsNow({ campus = "", semester = "", minFreeMinut
   const untilTimeStr = `${String(untilTime.getHours()).padStart(2, "0")}:${String(untilTime.getMinutes()).padStart(2, "0")}`;
   const trimmedSemester = String(semester || "").trim();
 
-  const values = [todayName, currentTime, untilTimeStr];
+  const values = [untilTimeStr, currentTime];
   let campusFilter = "";
 
   if (campus === "Beirut") {
@@ -20,18 +21,29 @@ export async function getFreeRoomsNow({ campus = "", semester = "", minFreeMinut
     campusFilter = `AND cs2.campus = $${values.length}`;
   }
 
-  let semesterFilter = "";
+  let roomSemesterFilter = "";
   let busySemesterFilter = "";
   if (trimmedSemester) {
     values.push(trimmedSemester);
-    semesterFilter = `AND TRIM(cs2.semester) = $${values.length}`;
+    roomSemesterFilter = `AND TRIM(cs2.semester) = $${values.length}`;
     busySemesterFilter = `AND TRIM(cs_busy.semester) = $${values.length}`;
   }
 
   const result = await pool.query(
     `
-    SELECT DISTINCT cs2.building, TRIM(CAST(cs2.room AS TEXT)) AS room_number, cs2.campus
+    SELECT DISTINCT
+      cs2.building,
+      TRIM(CAST(cs2.room AS TEXT)) AS room_number,
+      cs2.campus,
+      cs_busy.days AS busy_days
     FROM course_sections cs2
+    LEFT JOIN course_sections cs_busy
+      ON cs_busy.building = cs2.building
+      AND TRIM(CAST(cs_busy.room AS TEXT)) = TRIM(CAST(cs2.room AS TEXT))
+      AND cs_busy.campus = cs2.campus
+      AND cs_busy.start_time < $1::time
+      AND cs_busy.end_time > $2::time
+      ${busySemesterFilter}
     WHERE cs2.room IS NOT NULL
       AND TRIM(CAST(cs2.room AS TEXT)) <> ''
       AND cs2.building IS NOT NULL
@@ -39,25 +51,33 @@ export async function getFreeRoomsNow({ campus = "", semester = "", minFreeMinut
       AND TRIM(cs2.building) <> 'Online ONL'
       ${campus === "Jbeil" ? "AND TRIM(cs2.building) <> 'Sage Hall'" : ""}
       ${campusFilter}
-      ${semesterFilter}
-      AND NOT EXISTS (
-        SELECT 1 FROM course_sections cs_busy
-        WHERE TRIM(CAST(cs_busy.room AS TEXT)) = TRIM(CAST(cs2.room AS TEXT))
-          AND cs_busy.building = cs2.building
-          AND cs_busy.days ILIKE '%' || $1 || '%'
-          AND cs_busy.start_time < $3::time
-          AND cs_busy.end_time > $2::time
-          ${busySemesterFilter}
-      )
+      ${roomSemesterFilter}
     ORDER BY cs2.building ASC, room_number ASC
     `,
     values
   );
 
-  const grouped = {};
+  const rooms = new Map();
   for (const row of result.rows) {
-    if (!grouped[row.building]) grouped[row.building] = [];
-    grouped[row.building].push(row.room_number);
+    const key = `${row.campus}:${row.building}:${row.room_number}`;
+    const room = rooms.get(key) || {
+      building: row.building,
+      roomNumber: row.room_number,
+      isBusy: false
+    };
+
+    if (normalizeDays(row.busy_days).includes(todayName)) {
+      room.isBusy = true;
+    }
+
+    rooms.set(key, room);
+  }
+
+  const grouped = {};
+  for (const room of rooms.values()) {
+    if (room.isBusy) continue;
+    if (!grouped[room.building]) grouped[room.building] = [];
+    grouped[room.building].push(room.roomNumber);
   }
 
   return grouped;

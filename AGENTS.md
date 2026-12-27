@@ -2,9 +2,9 @@
 
 ## Project Purpose
 
-This repository implements an academic course chatbot and scheduling UI. The stable capability is semantic course discovery over `lau_catalog_rag.json`. The file is embedded into Chroma Cloud collection `course_embeddings` using Qwen `text-embedding-v4` at 2048 dimensions, then reranked with Qwen `qwen3-rerank`.
+This repository implements an academic course chatbot and scheduling UI. The stable capability is semantic course discovery over `lau_catalog_rag.json`. The file is embedded into Chroma collection `course_embeddings` using Qwen `text-embedding-v4` at 2048 dimensions, then reranked with Qwen `qwen3-rerank`. Local persistent storage is used when the Chroma Cloud credential trio is unset; local development should use `.chroma` because the configured Cloud endpoint returned a shutdown/read-access error in December 2026.
 
-Groq `meta-llama/llama-4-scout-17b-16e-instruct` (via `GROQ_API_KEY`) is used for LangChain agent reasoning and natural-language explanations. Do not use the LLM for embeddings or rerank in the current architecture.
+The Groq model configured in `app/llm/groq_client.py` (via `GROQ_API_KEY`) is used for LangChain agent reasoning and natural-language explanations. Confirm that the selected model is available to the account. Do not use the LLM for embeddings or rerank in the current architecture.
 
 **Automatic schedule generation was removed.** The agent must not generate, build, or optimize schedules. A **university rule helper** feature will replace it; when implemented, its tool belongs in `app/agent/tools.py` next to the existing tools. The agent keeps: course search, course descriptions, real section lookup, and conflict checking.
 
@@ -34,7 +34,7 @@ Ingestion workflow:
 lau_catalog_rag.json
 -> normalize records
 -> Qwen text-embedding-v4 vectors
--> Chroma Cloud course_embeddings
+-> Chroma course_embeddings (local `.chroma` when Cloud credentials are unset)
 ```
 
 Runtime retrieval workflow:
@@ -93,7 +93,7 @@ npm run dev:full
 
 ## Testing and Verification
 
-Add tests under `tests/` using `pytest` naming: `test_*.py` and `test_*`. Run them with:
+The `tests/` directory is currently absent. If tests are added, place them under `tests/` using `pytest` naming (`test_*.py`) and run them with:
 
 ```powershell
 .\.venv\Scripts\python.exe -B -m pytest tests

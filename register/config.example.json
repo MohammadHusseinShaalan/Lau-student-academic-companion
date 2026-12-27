@@ -1,8 +1,0 @@
-{
-  "startUrl": "https://banweb.lau.edu.lb/prod/twbkwbis.P_GenMenu?name=bmenu.P_MainMnu",
-  "termCode": "202630",
-  "crns": ["52201", "32107"],
-  "targetDatetime": "2026-06-15T08:00",
-  "retryCount": 5,
-  "retryIntervalSeconds": 30
-}

@@ -153,6 +153,7 @@ def create_target_tables():
     except psycopg.Error as err:
         print(f"Error creating tables: {err}")
         conn.rollback()
+        raise
     finally:
         conn.close()
 
@@ -233,6 +234,7 @@ def save_courses_to_db(courses_list, semester):
         print(f"Successfully saved {saved_sections} course sections to database")
     except psycopg.Error as err:
         print(f"Error saving to database: {err}")
+        raise
     finally:
         conn.close()
 

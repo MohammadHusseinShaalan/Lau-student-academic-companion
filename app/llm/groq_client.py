@@ -5,7 +5,7 @@ from langchain_groq import ChatGroq
 from app.config import settings
 
 
-GROQ_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct"
+GROQ_MODEL = "qwen/qwen3.8-27b"
 
 
 def get_groq_llm() -> ChatGroq:

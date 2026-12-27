@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import json
-import re
+import logging
+import re # this import is used for regular expression matching in the code
+            # this library is used to define patterns for matching specific types of user input, such as greetings, course description requests, section lookup requests, and schedule generation requests.
+            # by matching we mean that the code can check if a user's message fits one of these patterns, which helps the agent determine how to respond appropriately.
 from typing import Any
 
 from langchain.agents import create_agent
@@ -10,6 +13,7 @@ from app.agent.tools import TOOLS
 from app.integrations.node_courses import (
     extract_course_codes,
     extract_crns,
+    extract_semester,
     fetch_exact_schedule_sections,
     fetch_schedule_sections,
 )
@@ -18,6 +22,8 @@ from app.rag.course_lookup import lookup_course_descriptions
 from app.rag.retriever import retrieve_relevant_courses
 from app.scheduler.constraints import normalize_days
 
+
+logger = logging.getLogger(__name__)
 
 GENERAL_CHAT_RE = re.compile(
     r"^\s*(?:hi|hello|hey|good\s+(?:morning|afternoon|evening)|thanks?|thank\s+you|ok(?:ay)?)\s*[!.?]*\s*$",
@@ -75,6 +81,7 @@ class AcademicAgent:
         try:
             return self._agent_run(message)
         except Exception:
+            logger.exception("LangChain agent request failed; attempting deterministic fallback.")
             return self._deterministic_run(message)
 
     def reset_memory(self) -> None:
@@ -124,7 +131,9 @@ class AcademicAgent:
             "CRNs, campuses, days, or instructors. Use course_description_tool only when the student "
             "asks for details or a description of a specific course code. Use course_search_tool for "
             "course discovery, recommendations, or topic searches. Use conflict_checker_tool when the "
-            "student asks whether selected sections conflict.\n\n"
+            "student asks whether selected sections conflict. For section_lookup_tool, pass a requested "
+            "semester as a capitalized term name followed by a space and 4-digit year (for example, "
+            "'Summer 2026'); use null when no semester is specified.\n\n"
             "Automatic schedule generation has been removed from this assistant. If the student asks "
             "you to generate, build, or optimize a schedule or semester plan, do not attempt it and "
             "do not call any tool for it; explain that schedule generation is no longer available and "
@@ -162,7 +171,9 @@ class AcademicAgent:
                 "description questions, section_lookup_tool for real offered sections, and "
                 "conflict_checker_tool to verify whether selected sections overlap. Fill tool "
                 "arguments using their schemas: course_codes, crns, campus, and instructors should be "
-                "structured fields, not buried in prose. Resolve 'this course', 'that course', and "
+                "structured fields, not buried in prose. For section_lookup_tool, pass a requested "
+                "semester as a capitalized term name followed by a space and 4-digit year (for example, "
+                "'Summer 2026'); use null when no semester is specified. Resolve 'this course', 'that course', and "
                 "'it' from last_discussed_courses when it is provided. Automatic schedule generation "
                 "is not available: if asked to build or optimize a schedule, say so and offer the "
                 "capabilities you do have. Deterministic tools return real data; do not invent "
@@ -227,11 +238,16 @@ class AcademicAgent:
     def _section_lookup_run(self, message: str) -> dict[str, Any]:
         codes = extract_course_codes(message)
         crns = extract_crns(message)
+        semester = extract_semester(message)
         try:
             if codes or crns:
-                sections = fetch_exact_schedule_sections(query=message)
+                sections = fetch_exact_schedule_sections(query=message, semester=semester)
             else:
-                sections = fetch_schedule_sections(query=message, include_search_terms=True)
+                sections = fetch_schedule_sections(
+                    query=message,
+                    include_search_terms=True,
+                    semester=semester,
+                )
         except RuntimeError:
             response = (
                 "I could not reach the live section database right now, so I cannot show "

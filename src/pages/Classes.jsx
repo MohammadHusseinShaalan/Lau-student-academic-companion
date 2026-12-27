@@ -72,6 +72,10 @@ function getRoomAvailability(roomSections) {
 export default function Classes() {
   const { term } = useTerm();
   const [view, setView] = useState("select");
+  const [selectedDay, setSelectedDay] = useState(() => {
+    const today = new Intl.DateTimeFormat("en-US", { weekday: "long" }).format(new Date());
+    return DAYS.includes(today) ? today : "Monday";
+  });
   const [selectedCampus, setSelectedCampus] = useState("");
   const [buildings, setBuildings] = useState([]);
   const [selectedBuilding, setSelectedBuilding] = useState("");
@@ -174,8 +178,22 @@ export default function Classes() {
           </button>
           <div>
             <h1>{selectedBuilding} — Room {selectedRoom}</h1>
-            <p>Weekly schedule · occupied slots shown, empty slots are available</p>
+            <p>Choose a day to view class times. Empty times are available.</p>
           </div>
+        </div>
+
+        <div className="day-picker" role="group" aria-label="Choose a day">
+          {DAYS.map((day) => (
+            <button
+              key={day}
+              type="button"
+              className={`day-picker-button${selectedDay === day ? " active" : ""}`}
+              aria-pressed={selectedDay === day}
+              onClick={() => setSelectedDay(day)}
+            >
+              {day}
+            </button>
+          ))}
         </div>
 
         <div className="timetable-scroll">
@@ -191,7 +209,7 @@ export default function Classes() {
               </div>
             </div>
 
-            {DAYS.map((day) => (
+            {[selectedDay].map((day) => (
               <div key={day} className="day-col">
                 <div className="col-header">{DAY_SHORT[day]}</div>
                 <div className="col-body" style={{ height: TOTAL_HEIGHT }}>
@@ -223,8 +241,8 @@ export default function Classes() {
           </div>
         </div>
 
-        {timetableSections.length === 0 && (
-          <p className="empty-note">No classes scheduled in this room — it is fully available all week.</p>
+        {scheduleByDay[selectedDay].length === 0 && (
+          <p className="empty-note">No classes scheduled on {selectedDay} — this room is available all day.</p>
         )}
       </div>
     );

@@ -61,6 +61,7 @@ router.post("/sections/batch", async (request, response) => {
       courseCodes: request.body.course_codes,
       searchTerms: request.body.search_terms,
       campus: request.body.campus,
+      semester: request.body.semester,
       limitPerCourse: request.body.limit_per_course
     });
 
@@ -78,6 +79,7 @@ router.post("/sections/exact", async (request, response) => {
       courseCodes: request.body.course_codes,
       crns: request.body.crns,
       campus: request.body.campus,
+      semester: request.body.semester,
       limitPerCourse: request.body.limit_per_course
     });
 

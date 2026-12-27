@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { BookOpen, Building2, CalendarDays, User, ChevronDown, LogOut, Settings, Info, Search, GraduationCap } from "lucide-react";
+import { Building2, CalendarDays, User, ChevronDown } from "lucide-react";
 import "./NavBar.css";
 
 /**
@@ -53,23 +53,6 @@ export default function NavBar({ onNavigate, currentPage }) {
             <span>Classes</span>
           </button>
 
-          <button
-            className={`nav-link ${currentPage === "courses" ? "active" : ""}`}
-            onClick={(e) => handleNavClick(e, "courses")}
-          >
-            <BookOpen size={18} />
-            <span>Courses</span>
-          </button>
-
-          <button
-            className={`nav-link ${currentPage === "freerooms" ? "active" : ""}`}
-            onClick={(e) => handleNavClick(e, "freerooms")}
-          >
-            <Search size={18} />
-            <span>Free Rooms</span>
-          </button>
-
-        
         </div>
 
         {/* Right Section: Profile Dropdown */}
@@ -89,26 +72,13 @@ export default function NavBar({ onNavigate, currentPage }) {
             {profileDropdownOpen && (
               <div className="modern-dropdown">
                 <div className="dropdown-header">
-                  <p className="user-name">Student Account</p>
-                  <p className="user-email">student@university.edu</p>
+                  <p className="user-name">Account</p>
                 </div>
                 
                 <div className="dropdown-divider" />
                 
                 <button className="dropdown-item" onClick={(e) => handleNavClick(e, "profile")}>
                   <User size={16} /> My Profile
-                </button>
-                <button className="dropdown-item">
-                  <Settings size={16} /> Settings
-                </button>
-                <button className="dropdown-item">
-                  <Info size={16} /> About App
-                </button>
-                
-                <div className="dropdown-divider" />
-                
-                <button className="dropdown-item logout">
-                  <LogOut size={16} /> Logout
                 </button>
               </div>
             )}

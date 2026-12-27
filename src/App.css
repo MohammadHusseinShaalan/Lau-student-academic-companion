@@ -435,10 +435,42 @@ button {
   display: grid;
   width: 100%;
   max-width: 100%;
-  grid-template-columns: minmax(280px, 350px) minmax(0, 1fr) minmax(280px, 350px);
+  grid-template-columns: minmax(280px, var(--left-sidebar-width, 350px)) 22px minmax(0, 1fr) 22px minmax(280px, var(--right-sidebar-width, 350px));
   align-items: start;
-  gap: 22px;
+  column-gap: 0;
+  row-gap: 22px;
   padding: 24px;
+}
+
+.dashboard-resize-handle {
+  position: relative;
+  min-height: 160px;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.dashboard-resize-handle::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 4px;
+  height: 42px;
+  border-radius: 999px;
+  background: #cbd5e1;
+  content: "";
+  transform: translate(-50%, -50%);
+  transition: background 120ms ease, height 120ms ease;
+}
+
+.dashboard-resize-handle:hover::after,
+.dashboard-resize-handle:focus-visible::after {
+  height: 56px;
+  background: #6366f1;
+}
+
+.dashboard-resize-handle:focus-visible {
+  outline: none;
 }
 
 .left-sidebar,
@@ -1724,6 +1756,11 @@ button {
 @media (max-width: 1280px) {
   .dashboard-grid {
     grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+    column-gap: 22px;
+  }
+
+  .dashboard-resize-handle {
+    display: none;
   }
 
   .right-sidebar {
