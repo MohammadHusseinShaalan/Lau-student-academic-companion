@@ -109,7 +109,10 @@ export default function AdminDashboard() {
     try {
       const response = await fetch(`${API_BASE_URL}/api/data-extraction/run`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${window.localStorage.getItem("scheduler_auth_token") || ""}`
+        },
         body: JSON.stringify({ term: value })
       });
       const data = await response.json();

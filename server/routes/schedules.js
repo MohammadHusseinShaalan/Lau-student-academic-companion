@@ -7,13 +7,14 @@ import {
   deleteSchedule,
   duplicateSchedule
 } from "../services/scheduleService.js";
+import { requireAuth } from "../middleware/auth.js";
 
 const router = express.Router();
 
 // List a user's saved schedules for a term: GET /api/schedules?email=&term=
-router.get("/", async (request, response) => {
+router.get("/", requireAuth, async (request, response) => {
   try {
-    const result = await listSchedulesForTerm(request.query.email, request.query.term);
+    const result = await listSchedulesForTerm(request.user.email, request.query.term);
 
     if (!result.ok) {
       return response.status(result.status).json({ success: false, message: result.message });
@@ -27,10 +28,10 @@ router.get("/", async (request, response) => {
 });
 
 // Save (create or overwrite by name): POST /api/schedules
-router.post("/", async (request, response) => {
+router.post("/", requireAuth, async (request, response) => {
   try {
     const result = await saveScheduleForUser({
-      email: request.body.email,
+      email: request.user.email,
       term: request.body.term,
       savedName: request.body.saved_name,
       crns: request.body.crns
@@ -52,10 +53,10 @@ router.post("/", async (request, response) => {
 });
 
 // Duplicate: POST /api/schedules/:id/duplicate
-router.post("/:id/duplicate", async (request, response) => {
+router.post("/:id/duplicate", requireAuth, async (request, response) => {
   try {
     const result = await duplicateSchedule({
-      email: request.body.email,
+      email: request.user.email,
       scheduleId: request.params.id,
       savedName: request.body.saved_name
     });
@@ -72,9 +73,9 @@ router.post("/:id/duplicate", async (request, response) => {
 });
 
 // Get one schedule with its items: GET /api/schedules/:id?email=
-router.get("/:id", async (request, response) => {
+router.get("/:id", requireAuth, async (request, response) => {
   try {
-    const result = await getScheduleById(request.query.email, request.params.id);
+    const result = await getScheduleById(request.user.email, request.params.id);
 
     if (!result.ok) {
       return response.status(result.status).json({ success: false, message: result.message });
@@ -88,10 +89,10 @@ router.get("/:id", async (request, response) => {
 });
 
 // Rename: PATCH /api/schedules/:id
-router.patch("/:id", async (request, response) => {
+router.patch("/:id", requireAuth, async (request, response) => {
   try {
     const result = await renameSchedule({
-      email: request.body.email,
+      email: request.user.email,
       scheduleId: request.params.id,
       savedName: request.body.saved_name
     });
@@ -108,10 +109,10 @@ router.patch("/:id", async (request, response) => {
 });
 
 // Delete: DELETE /api/schedules/:id?email=
-router.delete("/:id", async (request, response) => {
+router.delete("/:id", requireAuth, async (request, response) => {
   try {
     const result = await deleteSchedule({
-      email: request.query.email,
+      email: request.user.email,
       scheduleId: request.params.id
     });
 

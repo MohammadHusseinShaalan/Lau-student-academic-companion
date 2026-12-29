@@ -84,6 +84,25 @@ const COURSE_COLORS = {
 const API_BASE_URL = (import.meta.env.VITE_API_URL || "http://localhost:5000").replace(/\/$/, "");
 const LLM_API_BASE_URL = (import.meta.env.VITE_LLM_API_URL || "http://localhost:8000").replace(/\/$/, "");
 
+function getAuthToken() {
+  return window.localStorage.getItem("scheduler_auth_token") || "";
+}
+
+function getAuthHeaders(includeJson = false) {
+  const headers = {};
+
+  if (includeJson) {
+    headers["Content-Type"] = "application/json";
+  }
+
+  const token = getAuthToken();
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  return headers;
+}
+
 async function getApiData(path, queryParams = {}) {
   const url = new URL(`${API_BASE_URL}${path}`);
 
@@ -93,7 +112,7 @@ async function getApiData(path, queryParams = {}) {
     }
   });
 
-  const response = await fetch(url);
+  const response = await fetch(url, { headers: getAuthHeaders() });
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok || data.success === false) {
@@ -106,9 +125,7 @@ async function getApiData(path, queryParams = {}) {
 async function postApiData(path, payload) {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json"
-    },
+    headers: getAuthHeaders(true),
     body: JSON.stringify(payload)
   });
   const data = await response.json().catch(() => ({}));
@@ -123,9 +140,7 @@ async function postApiData(path, payload) {
 async function patchApiData(path, payload) {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     method: "PATCH",
-    headers: {
-      "Content-Type": "application/json"
-    },
+    headers: getAuthHeaders(true),
     body: JSON.stringify(payload)
   });
   const data = await response.json().catch(() => ({}));
@@ -146,7 +161,7 @@ async function deleteApiData(path, queryParams = {}) {
     }
   });
 
-  const response = await fetch(url, { method: "DELETE" });
+  const response = await fetch(url, { method: "DELETE", headers: getAuthHeaders() });
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok || data.success === false) {
@@ -1215,6 +1230,25 @@ export default function App() {
   }, [activeView, isAuthenticated]);
 
   useEffect(() => {
+    const token = getAuthToken();
+    if (!token) {
+      return;
+    }
+
+    getApiData("/api/auth/me")
+      .then((result) => {
+        setCurrentUser(result.user);
+        setIsAuthenticated(true);
+        setDashboardView(result.user.role === "admin" ? "admin" : "dashboard");
+      })
+      .catch(() => {
+        window.localStorage.removeItem("scheduler_auth_token");
+        setCurrentUser(null);
+        setIsAuthenticated(false);
+      });
+  }, []);
+
+  useEffect(() => {
     if (!isAuthenticated || !currentUser?.email) {
       return undefined;
     }
@@ -1346,8 +1380,9 @@ export default function App() {
     if (!result.success) {
       return result;
     }
-setCurrentUser(result.user);
-setIsAuthenticated(true);
+    window.localStorage.setItem("scheduler_auth_token", result.token);
+    setCurrentUser(result.user);
+    setIsAuthenticated(true);
 
 if (result.user.role === "admin") {
   setDashboardView("admin");
@@ -1380,6 +1415,7 @@ setAuthSuccessMessage("");
   }
 
   function handleLogout() {
+    window.localStorage.removeItem("scheduler_auth_token");
     setIsAuthenticated(false);
     setCurrentUser(null);
     setActiveView("dashboard");

@@ -12,7 +12,7 @@ load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
 # Term code can be supplied as the first CLI argument (e.g. `python scrape_to_db_new.py 202720`)
 # or via the TERM_CODE environment variable. Falls back to a default for manual runs.
-TERM_CODE = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("TERM_CODE", "202710")
+TERM_CODE = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("TERM_CODE", "202720")
 CAMPUS_MAP = {
     "beirut campus": 1,
     "byblos campus": 2,

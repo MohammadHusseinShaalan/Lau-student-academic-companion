@@ -1,9 +1,10 @@
 import express from "express";
 import { runDataExtraction } from "../services/dataExtractionService.js";
+import { requireAdmin } from "../middleware/auth.js";
 
 const router = express.Router();
 
-router.post("/run", async (request, response) => {
+router.post("/run", requireAdmin, async (request, response) => {
   const term = String(request.body?.term ?? "").trim();
 
   if (!/^\d{6}$/.test(term)) {

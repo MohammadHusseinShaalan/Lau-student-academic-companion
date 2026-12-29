@@ -54,6 +54,8 @@ pip install -r requirements.txt
 
 Create `.env` from `.env.example` and fill in your keys (`GROQ_API_KEY`, `QWEN_API_KEY`, and `DATABASE_URL`). For local Chroma, leave `CHROMA_API_KEY`, `CHROMA_TENANT`, and `CHROMA_DATABASE` unset; otherwise the code selects Chroma Cloud.
 
+Set `AUTH_SECRET` to a long random value for the Node API. It is required in production and signs login sessions for 12 hours. Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` only for a dedicated administrator account.
+
 Keep `.env` private. It is gitignored — never commit API keys. If a key was ever committed, rotate it.
 
 ## Chroma Ingestion
@@ -180,7 +182,14 @@ The optional built-in admin login is controlled by `ADMIN_EMAIL` / `ADMIN_PASSWO
 
 ## Testing and Verification
 
-There is currently no checked-in `tests/` directory. Build the frontend and check Python syntax with:
+Run the Node authentication tests and frontend build:
+
+```powershell
+npm test
+npm run build
+```
+
+Check Python syntax with:
 
 ```powershell
 npm run build
